@@ -1,0 +1,101 @@
+# TODO(verify T-007): the GitHub workflows have never run
+#   What:      the CI, package and site workflows pass actionlint but have not run, because nothing has been pushed to GitHub yet.
+#   Why:       the engine has only ever been built on Linux x64, and the app only checked, not linked, for macOS and Windows.
+#   Done when: every job is green, each of the six systems has an installer, and the landing page is online.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [typecheck, lint, test]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run ${{ matrix.check }}
+
+  site:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: node site/build.mjs
+
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    uses: ./.github/workflows/core.yml
+    with:
+      os: ${{ matrix.os }}
+
+  app:
+    needs: core
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/binaries
+          key: core-${{ matrix.os }}-${{ hashFiles('core.lock.json', 'scripts/build-core.sh', 'rust-toolchain.toml') }}
+          fail-on-cache-miss: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev
+      - run: npm ci
+      - run: npx tauri build --debug --no-bundle
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  # Real traffic through the real core, inside containers.
+  proofs:
+    needs: core
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/binaries
+          key: core-ubuntu-24.04-${{ hashFiles('core.lock.json', 'scripts/build-core.sh', 'rust-toolchain.toml') }}
+          fail-on-cache-miss: true
+      - run: scripts/dev.sh --build
+      - run: scripts/dev.sh scripts/build-plugins.sh
+      - run: scripts/dev.sh scripts/proofs/plugin-http.sh
+      - run: scripts/proofs/tun-linux.sh
