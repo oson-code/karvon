@@ -10,8 +10,11 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 if [[ "${1:-}" != "--inside" ]]; then
   mkdir -p "$root/.cache/desktop"
+  # D-Bus refuses users without an entry in this file, and the image only knows user 1000.
+  users="$root/.cache/desktop-users"
+  echo "tester:x:$(id -u):$(id -g)::/tmp:/bin/bash" >"$users"
   exec docker run --rm --init --network none --user "$(id -u):$(id -g)" --shm-size 512m \
-    -e KARVON_APP -v "$root:/work" karvon-desktop-test /work/scripts/proofs/desktop-linux.sh --inside
+    -e KARVON_APP -v "$root:/work" -v "$users:/etc/passwd:ro" karvon-desktop-test /work/scripts/proofs/desktop-linux.sh --inside
 fi
 if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then exec dbus-run-session -- "$0" --inside; fi
 
