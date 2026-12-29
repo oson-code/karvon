@@ -61,7 +61,8 @@ scripts/dev.sh cargo clippy --workspace --all-targets -- -D warnings
 scripts/dev.sh cargo test --workspace -- --include-ignored   # leave out the flag to skip the engine
 scripts/dev.sh npm run typecheck              # also: lint, test
 
-scripts/dev.sh scripts/proofs/plugin-http.sh  # traffic through the HTTP plugin
+scripts/dev.sh scripts/proofs/plugin-http.sh  # traffic through the HTTP plugin; also: -mieru, -snell, -ssr
+scripts/dev.sh scripts/proofs/hysteria1.sh    # traffic through a Hysteria 1 server
 scripts/proofs/tun-linux.sh                   # TUN, in a container with its own network
 docker build -t karvon-desktop-test docker/desktop-test
 scripts/proofs/desktop-linux.sh               # the debug app, used like a person would; screenshots in .cache/desktop

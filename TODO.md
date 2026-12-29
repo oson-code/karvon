@@ -16,12 +16,12 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 - **Done when:** a request is captured by TUN on macOS and on Windows, and the network works after the core is killed.
 - **Raised:** 2026-12-29
 
-### T-002 — Hysteria 1 is not in the engine we ship yet
-- **Kind:** verify
-- **Where:** none — `patches/clash-rs/0001-hysteria1-outbound.patch`, which holds no comments of ours
-- **What:** the patch passed against the official v1.3.5 server in a quick build, but not in the release build, and not on macOS or Windows.
-- **Why:** it also restructures the engine's Hysteria 2 code, so a mistake would break that too.
-- **Done when:** `scripts/proofs/hysteria1.sh` passes on the release engine, the engine builds on every system, and the change is offered to clash-rs.
+### T-002 — our engine changes are not offered to clash-rs
+- **Kind:** task
+- **Where:** none — `patches/clash-rs/`, whose files hold no comments of ours
+- **What:** Hysteria 1 and saving a chosen server at once exist only as patches on top of clash-rs.
+- **Why:** each new clash-rs version can break them, and the first one also restructures its Hysteria 2 code.
+- **Done when:** both changes are proposed to clash-rs as pull requests, and its answer is known.
 - **Raised:** 2026-12-29
 
 ### T-005 — Windows does not use its light and dark tray icons
@@ -47,14 +47,6 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 - **Why:** the menu bar icon, the Dock icon and the signature only show their real behaviour on a Mac.
 - **Done when:** the built app opens, the menu bar icon is readable on light and dark bars, and a click on the Dock icon brings back the closed window.
 - **Who:** the project owner, who has a Mac.
-- **Raised:** 2026-12-29
-
-### T-009 — Snell has never run inside the engine
-- **Kind:** verify
-- **Where:** `plugins/snell/src/plugin.rs` (`SnellProxy`)
-- **What:** the plugin passes its unit tests, but `scripts/proofs/plugin-snell.sh` has not been run.
-- **Why:** loading, speed, uploads and version 4 with TLS are unproven, and the connection code changed after the last test with real servers.
-- **Done when:** the proof script passes for every version it lists.
 - **Raised:** 2026-12-29
 
 ### T-010 — ShadowsocksR over http_* can wait for the client

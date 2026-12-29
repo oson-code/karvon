@@ -78,6 +78,10 @@ jobs:
           path: src-tauri/plugins
       - run: scripts/dev.sh --build
       - run: scripts/dev.sh scripts/proofs/plugin-http.sh
+      - run: scripts/dev.sh scripts/proofs/plugin-mieru.sh
+      - run: scripts/dev.sh scripts/proofs/plugin-snell.sh
+      - run: scripts/dev.sh scripts/proofs/plugin-ssr.sh
+      - run: scripts/dev.sh scripts/proofs/hysteria1.sh
       - run: scripts/dev.sh scripts/proofs/system-proxy.sh
       - run: scripts/proofs/tun-linux.sh
 

@@ -33,10 +33,6 @@ impl Guest for Component {
     type Proxy = SnellProxy;
 }
 
-// TODO(verify T-009): Snell has never run inside the engine
-//   What:      the plugin passes its unit tests, but `scripts/proofs/plugin-snell.sh` has not been run.
-//   Why:       loading, speed, uploads and version 4 with TLS are unproven, and the connection code changed after the last test with real servers.
-//   Done when: the proof script passes for every version it lists.
 struct SnellProxy {
     settings: Settings,
 }
