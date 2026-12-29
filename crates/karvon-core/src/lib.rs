@@ -4,6 +4,7 @@
 //! we bundle lives in [`engine`] and [`config`].
 
 pub mod config;
+pub mod helper;
 pub mod profiles;
 pub mod session;
 pub mod system_proxy;

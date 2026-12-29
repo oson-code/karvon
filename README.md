@@ -7,7 +7,8 @@ Website: <https://karvon.osoncode.uz/>
 **Download:** <https://karvon.osoncode.uz/#download>, or [all releases](https://github.com/oson-code/karvon/releases).
 
 > Early test version: subscriptions, choosing servers and the system proxy work. They pass automatic
-> tests on all three systems, but nobody has used the Windows app by hand yet. TUN is not in it yet.
+> tests on all three systems, but nobody has used the Windows app by hand yet. TUN is not in 0.1.0;
+> the source has it for Linux.
 > Open work is listed in [TODO.md](TODO.md).
 
 ## Build on a Mac
@@ -48,6 +49,15 @@ scripts/dev.sh npx tauri build --debug --no-bundle
 target/debug/karvon                           # needs WebKitGTK 4.1 on your system
 ```
 
+## TUN on Linux
+
+TUN needs administrator rights, and the app has none. The first time you turn TUN on, the app asks
+before it installs a helper, a systemd service in `/usr/local/libexec/karvon`. It only obeys the user
+who installed it, and runs the engine only while the app is connected; if the app ends or crashes, the
+network goes back to normal. Settings has a button that deletes it, and so does removing the package.
+
+It needs systemd, and `pkexec` or `run0` to ask for the password.
+
 ## Packages
 
 GitHub Actions builds installers for all three systems, for Intel/AMD and ARM:
@@ -65,7 +75,10 @@ scripts/dev.sh npm run typecheck              # also: lint, test
 
 scripts/dev.sh scripts/proofs/plugin-http.sh  # traffic through the HTTP plugin; also: -mieru, -snell, -ssr
 scripts/dev.sh scripts/proofs/hysteria1.sh    # traffic through a Hysteria 1 server
-scripts/proofs/tun-linux.sh                   # TUN, in a container with its own network
+scripts/proofs/tun-linux.sh                   # the engine's TUN, in a container with its own network
+scripts/dev.sh cargo build -p karvon-service -p karvon-core --bins --example session
+docker build -t karvon-tun-test docker/tun-test
+scripts/proofs/tun-app-linux.sh               # TUN as the app uses it: helper, DNS, another VPN, crashes
 docker build -t karvon-desktop-test docker/desktop-test
 scripts/proofs/desktop-linux.sh               # the debug app, used like a person would; screenshots in .cache/desktop
 ```
@@ -77,6 +90,8 @@ scripts/proofs/desktop-linux.sh               # the debug app, used like a perso
 | `src/` | Interface (React) |
 | `src-tauri/` | Desktop shell: window, tray, commands |
 | `crates/karvon-core/` | Engine control, and the adapter that makes mihomo profiles load; independent of the interface |
+| `crates/karvon-service/` | The helper: a small system service that runs the engine with TUN |
+| `crates/karvon-engine/`, `crates/karvon-protocol/` | What the app and the helper share: running the engine, and how they talk |
 | `patches/clash-rs/` | Our own changes to the engine, applied by `scripts/build-core.sh` |
 | `plugins/` | Protocols the engine lacks, as WebAssembly |
 | `locales/` | One file per language |

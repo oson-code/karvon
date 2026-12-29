@@ -1,11 +1,13 @@
 use std::{error::Error, io};
 
+use karvon_protocol::Failure;
 use serde::Serialize;
 use thiserror::Error;
 
 use crate::{
     config::YamlError,
     engine::{ControllerError, StartError},
+    helper::HelperError,
     profiles::{DownloadError, LinkError, StoreError},
     system_proxy::SystemProxyError,
 };
@@ -35,6 +37,8 @@ pub enum SessionError {
     Engine(#[from] ControllerError),
     #[error("the system proxy was not changed")]
     SystemProxy(#[from] SystemProxyError),
+    #[error("the helper cannot do it")]
+    Helper(#[from] HelperError),
     #[error("the engine is not running")]
     NotRunning,
     #[error("this profile has no link to update it from")]
@@ -59,10 +63,28 @@ impl SessionError {
             Self::Start(_) | Self::Crashed(_) => "engine",
             Self::Engine(_) => "engine-answer",
             Self::SystemProxy(_) => "system-proxy",
+            Self::Helper(error) => helper_code(error),
             Self::NotRunning => "not-running",
             Self::NoLink => "no-link",
             Self::Closed => "closed",
         }
+    }
+}
+
+fn helper_code(error: &HelperError) -> &'static str {
+    match error {
+        HelperError::Unsupported => "tun-unsupported",
+        HelperError::Missing(_) => "helper-missing",
+        HelperError::Outdated(_) => "helper-outdated",
+        HelperError::Foreign => "helper-foreign",
+        HelperError::NotAllowed => "helper-not-allowed",
+        HelperError::Setup(_) => "helper-setup",
+        HelperError::Broken(_) => "helper",
+        HelperError::Failed { failure, .. } => match failure {
+            Failure::PortTaken => "port-taken",
+            Failure::Config => "profile-refused",
+            Failure::Busy | Failure::Engine => "engine",
+        },
     }
 }
 

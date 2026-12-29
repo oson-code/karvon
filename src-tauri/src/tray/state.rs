@@ -1,4 +1,4 @@
-use karvon_core::session::{EngineState, Status};
+use karvon_core::session::{EngineState, Status, TunState};
 use tauri::image::Image;
 
 /// What the tray icon tells the user at a glance.
@@ -7,7 +7,6 @@ pub(super) enum TrayState {
     #[default]
     Off,
     Proxy,
-    #[cfg_attr(not(test), expect(dead_code, reason = "milestone 2 adds TUN"))]
     Tun,
     Problem,
 }
@@ -16,6 +15,7 @@ impl TrayState {
     pub(super) fn of(status: &Status) -> Self {
         match status.engine {
             EngineState::Failed { .. } => Self::Problem,
+            _ if status.tun == TunState::On => Self::Tun,
             _ if status.system_proxy => Self::Proxy,
             _ => Self::Off,
         }

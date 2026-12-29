@@ -33,6 +33,8 @@ export type Notice = { code: string } & Record<string, string | number>
 export type Status = {
   engine: EngineState
   system_proxy: boolean
+  /** `unsupported` where Karvon cannot do this yet. */
+  tun: 'unsupported' | 'off' | 'on'
   mode: Mode
   port: number
   profiles: Profile[]

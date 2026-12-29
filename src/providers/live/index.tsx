@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event'
 import { Button, Modal } from 'antd'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import HelperQuestion from '~components/helper-question'
 import { useProblemNotice } from '~components/problem'
 import { api, events, keys, type Problem, type Status } from '~services/api'
 import { queryClient } from '~services/query'
@@ -59,6 +60,7 @@ const Live = ({ children }: { children: ReactNode }) => {
     <>
       {children}
       <CloseQuestion />
+      <HelperQuestion />
     </>
   )
 }

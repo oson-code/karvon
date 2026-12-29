@@ -13,6 +13,9 @@ const ENGINE: &str = if cfg!(windows) {
     "karvon-proxy"
 };
 
+/// The privileged helper that runs the engine with TUN, next to it.
+const HELPER: &str = "karvon-service";
+
 /// How long quitting may take. Whatever is left then is cleaned up at the next start.
 const CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
@@ -56,6 +59,7 @@ fn folders(app: &AppHandle) -> Result<Folders, SessionError> {
     let resources = app.path().resource_dir().map_err(io::Error::other)?;
     Ok(Folders {
         engine: engine_path()?,
+        helper: engine_path()?.with_file_name(HELPER),
         plugins: resources.join("plugins"),
         data: data_dir(app)?,
     })

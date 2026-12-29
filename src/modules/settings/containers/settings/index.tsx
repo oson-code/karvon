@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Card, Descriptions, Select, Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { useProblemText } from '~components/problem'
+import { usePageStatus } from '~hooks/status'
+import Helper from '~modules/settings/containers/helper'
 import { api, keys, type Problem } from '~services/api'
 import { languages } from '~services/i18n/languages'
 import { useLanguageStore } from '~store/lang-store'
@@ -15,6 +17,7 @@ const EngineVersion = () => {
 
 const SettingsContainer = () => {
   const { t } = useTranslation()
+  const { tun } = usePageStatus()
   const { language, setLanguage } = useLanguageStore()
   const options = Object.entries(languages).map(([value, texts]) => ({ value, label: String(texts.language ?? value) }))
 
@@ -37,6 +40,7 @@ const SettingsContainer = () => {
             ),
           },
           { key: 'engine', label: t('settings.engine'), children: <EngineVersion /> },
+          ...(tun === 'unsupported' ? [] : [{ key: 'helper', label: t('helper.title'), children: <Helper /> }]),
         ]}
       />
     </Card>

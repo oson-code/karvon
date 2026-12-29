@@ -4,6 +4,7 @@
   "action": {
     "add": "Add",
     "cancel": "Cancel",
+    "install": "Install",
     "remove": "Delete",
     "rename": "Rename",
     "retry": "Try again",
@@ -20,6 +21,26 @@
     "on": "Apps that follow the system settings go through Karvon.",
     "off": "Apps connect without Karvon.",
     "manual": "Address for apps that you set up yourself:"
+  },
+  "tun": {
+    "title": "TUN",
+    "on": "Every app goes through Karvon, even those that ignore the system proxy.",
+    "off": "Apps that ignore the system proxy connect without Karvon."
+  },
+  "helper": {
+    "title": "TUN helper",
+    "present": "Installed",
+    "absent": "Not installed",
+    "confirmRemove": "TUN does not work without the helper. Delete it?",
+    "password": "Your system asks for an administrator's password.",
+    "install": {
+      "title": "Install the TUN helper?",
+      "text": "To send the traffic of every app through Karvon, a small helper has to run with administrator rights. You install it once, and can delete it in Settings at any time."
+    },
+    "update": {
+      "title": "Update the TUN helper?",
+      "text": "The installed helper belongs to another version of Karvon."
+    }
   },
   "mode": {
     "title": "Mode",
@@ -74,6 +95,13 @@
     "engine": "The engine did not start.",
     "engine-answer": "The engine did not do this.",
     "system-proxy": "The system proxy could not be changed.",
+    "tun-unsupported": "TUN does not work on this system yet.",
+    "helper-missing": "The TUN helper is not installed or not running.",
+    "helper-outdated": "The TUN helper has to be updated.",
+    "helper-foreign": "The TUN helper works for another user of this computer.",
+    "helper-not-allowed": "Karvon was not allowed to do this.",
+    "helper-setup": "The TUN helper could not be installed or deleted.",
+    "helper": "The TUN helper stopped working.",
     "not-running": "The engine is not running.",
     "no-link": "This profile came from a file, so there is nothing to update it from.",
     "closed": "Karvon is closing."

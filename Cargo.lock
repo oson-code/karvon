@@ -1961,8 +1961,10 @@ dependencies = [
  "base64 0.23.1",
  "fancy-regex",
  "karvon-engine",
+ "karvon-protocol",
  "percent-encoding",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "sysproxy",
@@ -1994,6 +1996,19 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "karvon-service"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "karvon-engine",
+ "karvon-protocol",
+ "rustix",
+ "serde_json",
+ "thiserror 2.0.27",
  "tokio",
 ]
 

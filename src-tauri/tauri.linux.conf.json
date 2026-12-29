@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "scripts/build-helper.sh && npm run build"
+  },
+  "bundle": {
+    "externalBin": [
+      "binaries/karvon-proxy",
+      "binaries/karvon-service"
+    ],
+    "linux": {
+      "deb": { "preRemoveScript": "linux/before-remove.sh" },
+      "rpm": { "preRemoveScript": "linux/before-remove.sh" }
+    }
+  }
+}

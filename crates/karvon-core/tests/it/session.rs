@@ -68,6 +68,7 @@ impl Computer {
                 .path()
                 .join("karvon-proxy")
                 .with_extension(EXE_EXTENSION),
+            helper: self.dir.path().join("karvon-service"),
             plugins: tauri_dir().join("plugins"),
             data: self.dir.path().join("data"),
         }

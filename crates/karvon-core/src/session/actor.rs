@@ -16,12 +16,15 @@ use tokio::{
 use super::{
     compile::{Compiled, compile},
     error::{Problem, SessionError},
+    groups,
     preferences::Preferences,
-    status::{EngineState, ProfileInfo, Status},
+    runner::{Engine, Runners},
+    status::{EngineState, ProfileInfo, Status, TunState},
 };
 use crate::{
-    config::{Mode, Report, Section, Settings},
-    engine::{Controller, RunningEngine, Sidecar},
+    config::{Mode, Report, Section, Settings, Traffic},
+    engine::Controller,
+    helper::Helper,
     profiles::{Link, Profile, ProfileId, Profiles, Subscription},
     system_proxy::{Desktop, SystemProxy, SystemProxyError},
 };
@@ -56,6 +59,8 @@ pub(super) enum Action {
     SetMode(Mode),
     ProxyOn,
     ProxyOff,
+    TunOn,
+    TunOff,
     Retry,
     Close,
 }
@@ -66,6 +71,7 @@ pub(super) struct State {
     pub(super) engine: EngineState,
     pub(super) controller: Option<Controller>,
     pub(super) system_proxy: bool,
+    pub(super) traffic: Traffic,
     pub(super) mode: Mode,
     pub(super) port: u16,
     pub(super) profiles: Vec<Profile>,
@@ -79,6 +85,11 @@ impl State {
         Status {
             engine: self.engine.clone(),
             system_proxy: self.system_proxy,
+            tun: match self.traffic {
+                Traffic::Tun => TunState::On,
+                Traffic::LocalPort if Helper::IS_SUPPORTED => TunState::Off,
+                Traffic::LocalPort => TunState::Unsupported,
+            },
             mode: self.mode,
             port: self.port,
             profiles: self.profiles.iter().map(ProfileInfo::from).collect(),
@@ -91,19 +102,21 @@ impl State {
 /// An engine and when it started.
 #[derive(Debug)]
 struct Running {
-    engine: RunningEngine,
+    engine: Engine,
     since: Instant,
 }
 
 /// The one task that changes anything.
 #[derive(Debug)]
 pub(super) struct Actor<D> {
-    sidecar: Arc<Sidecar>,
+    runners: Runners,
     plugins: Arc<BTreeMap<String, String>>,
     profiles: Profiles,
     preferences: Preferences,
     proxy: Arc<SystemProxy<D>>,
     proxy_is_on: bool,
+    /// Whose traffic the engine should get.
+    traffic: Traffic,
     engine_state: EngineState,
     running: Option<Running>,
     /// What the engine runs, or ran before a crash.
@@ -115,7 +128,7 @@ pub(super) struct Actor<D> {
 
 impl<D: Desktop + Send + Sync + 'static> Actor<D> {
     pub(super) fn new(
-        sidecar: Arc<Sidecar>,
+        runners: Runners,
         plugins: BTreeMap<String, String>,
         profiles: Profiles,
         preferences: PathBuf,
@@ -131,6 +144,7 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
             engine: engine_state.clone(),
             controller: None,
             system_proxy: false,
+            traffic: Traffic::default(),
             mode: choices.mode,
             port: choices.port,
             profiles: profiles.list().to_vec(),
@@ -139,12 +153,13 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
             report: Report::default(),
         });
         Self {
-            sidecar,
+            runners,
             plugins: Arc::new(plugins),
             profiles,
             preferences,
             proxy,
             proxy_is_on: false,
+            traffic: Traffic::default(),
             engine_state,
             running: None,
             compiled: None,
@@ -219,6 +234,8 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
             Action::SetMode(mode) => self.set_mode(mode).await,
             Action::ProxyOn => self.turn_proxy_on().await,
             Action::ProxyOff => self.turn_proxy_off().await,
+            Action::TunOn => self.turn_tun_on().await,
+            Action::TunOff => self.turn_tun_off().await,
             Action::Retry => {
                 self.crashes = 0;
                 self.start_active().await
@@ -312,10 +329,11 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
         };
         let settings = Settings {
             mixed_port: port,
+            traffic: self.traffic,
             mode: choices.mode,
             ..Settings::default()
         };
-        let sidecar = Arc::clone(&self.sidecar);
+        let sidecar = Arc::clone(&self.runners.sidecar);
         let plugins = Arc::clone(&self.plugins);
         let text = subscription.text.clone();
         let nodes: BTreeMap<String, Vec<Section>> = subscription.provider_nodes.clone();
@@ -326,11 +344,20 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
     async fn start(&mut self, compiled: Compiled) -> Result<(), SessionError> {
         self.engine_state = EngineState::Starting;
         self.publish();
+        let chosen = match &self.compiled {
+            // Each way to run the engine has a memory of its own.
+            Some(old) if old.traffic != compiled.traffic => self.chosen_members().await,
+            _ => Vec::new(),
+        };
         self.stop_engine().await;
-        let started = self.sidecar.start(&compiled.config, compiled.port).await;
+        let started = self.runners.start(&compiled).await;
         self.compiled = Some(compiled);
         match started {
             Ok(engine) => {
+                for (group, member) in &chosen {
+                    // The engine then uses the first member, as it does in a new profile.
+                    let _ = engine.controller().select(group, member).await;
+                }
                 self.running = Some(Running {
                     engine,
                     since: Instant::now(),
@@ -339,11 +366,25 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
                 Ok(())
             }
             Err(error) => {
-                let error = error.into();
                 self.give_up(&error).await;
                 Err(error)
             }
         }
+    }
+
+    /// The groups the user chooses from, with the member in use. Empty without an engine.
+    async fn chosen_members(&self) -> Vec<(String, String)> {
+        let (Some(running), Some(compiled)) = (&self.running, &self.compiled) else {
+            return Vec::new();
+        };
+        let Ok(proxies) = running.engine.controller().proxies().await else {
+            return Vec::new();
+        };
+        let groups = groups::collect(&proxies, &compiled.group_names, Mode::Global);
+        let chosen = groups.into_iter().filter(|group| group.selectable);
+        chosen
+            .filter_map(|group| Some((group.name, group.now?)))
+            .collect()
     }
 
     async fn stop_engine(&mut self) {
@@ -388,6 +429,7 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
             problem = Problem::from(&error);
         }
         self.compiled = None;
+        self.traffic = Traffic::LocalPort;
         self.engine_state = EngineState::Failed { problem };
     }
 
@@ -396,7 +438,44 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
         let _ = self.turn_proxy_off().await;
         self.stop_engine().await;
         self.compiled = None;
+        self.traffic = Traffic::LocalPort;
         self.engine_state = EngineState::Off;
+    }
+
+    // --- TUN -------------------------------------------------------------------------------------
+
+    async fn turn_tun_on(&mut self) -> Result<(), SessionError> {
+        if self.running.is_none() {
+            return Err(SessionError::NotRunning);
+        }
+        // Nothing changes until it is certain that the helper can do it.
+        self.runners.helper.check().await?;
+        let proxy_was_on = self.proxy_is_on;
+        let result = self.switch(Traffic::Tun).await;
+        if result.is_err() {
+            // Back to how it was. If this fails, too, it is part of the state.
+            let _ = self.start_active().await;
+            if proxy_was_on {
+                let _ = self.turn_proxy_on().await;
+            }
+        }
+        result
+    }
+
+    async fn turn_tun_off(&mut self) -> Result<(), SessionError> {
+        match self.traffic {
+            Traffic::Tun => self.switch(Traffic::LocalPort).await,
+            Traffic::LocalPort => Ok(()),
+        }
+    }
+
+    /// Runs the active profile the other way.
+    async fn switch(&mut self, traffic: Traffic) -> Result<(), SessionError> {
+        if self.traffic == traffic {
+            return Ok(());
+        }
+        self.traffic = traffic;
+        self.start_active().await
     }
 
     // --- the system proxy ------------------------------------------------------------------------
@@ -428,6 +507,7 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
             engine: self.engine_state.clone(),
             controller: running.map(|running| running.engine.controller().clone()),
             system_proxy: self.proxy_is_on,
+            traffic: self.traffic,
             mode: choices.mode,
             port: compiled.map_or(choices.port, |compiled| compiled.port),
             profiles: self.profiles.list().to_vec(),
@@ -441,8 +521,7 @@ impl<D: Desktop + Send + Sync + 'static> Actor<D> {
 /// Waits until the engine ends by itself, or forever if there is none.
 async fn ended(running: Option<&mut Running>) {
     match running {
-        // An error also means that there is no engine to rely on.
-        Some(running) => drop(running.engine.exited().await),
+        Some(running) => running.engine.exited().await,
         None => future::pending().await,
     }
 }

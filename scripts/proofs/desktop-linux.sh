@@ -106,6 +106,10 @@ echo '{"mixed-port": 17000, "mode": "direct"}' >"$HOME/server/config.yaml"
 (cd "$HOME/web" && exec python3 -I -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1) &
 "$(dirname "$karvon")/karvon-proxy" --directory "$HOME/server" --config "$HOME/server/config.yaml" >/dev/null 2>&1 &
 
+# Stands in for the program that asks for a password. The user always says no.
+mkdir "$HOME/bin" && export PATH="$HOME/bin:$PATH"
+printf '#!/bin/sh\necho "$*" >>"$HOME/asked"\nexit 126\n' >"$HOME/bin/pkexec" && chmod +x "$HOME/bin/pkexec"
+
 Xvfb :99 -screen 0 1280x860x24 >/dev/null 2>&1 &
 wait_for xdotool getdisplaygeometry >/dev/null 2>&1
 openbox >/dev/null 2>&1 &
@@ -150,16 +154,31 @@ check "the tray turns the system proxy on" proxy_mode_is manual
 sleep 0.5
 open_tray_menu
 shot 07-tray-proxy-on
-keys Down Down Right
+keys Down Down Down Right
 shot 08-tray-modes
 keys Left Down Right Right
 shot 09-tray-servers
 keys Return # "Broken"
 check "the tray chooses another server" does_not_load
 open_tray_menu
-keys Down Down Right Down Down Return
+keys Down Down Down Right Down Down Return
 check "the tray changes the mode" loads
 saved '"mode": "direct"' preferences.json || fail "the mode was not saved"
+
+# TUN itself needs an administrator; scripts/proofs/tun-app-linux.sh covers it.
+open_tray_menu
+keys Down Down Return
+check "TUN opens the window to explain the helper" visible
+sleep 1
+shot 15-helper-question
+[[ ! -e "$HOME/asked" ]] || fail "the password was asked for without an explanation"
+click 841 347 # "Install"
+check "then the system asks for the password" grep -q "karvon-service install --owner $(id -u) --plugins /" "$HOME/asked" 2>/dev/null
+sleep 1
+shot 16-not-allowed
+click 761 347 # "Cancel"
+wmctrl -c Karvon
+wait_for hidden || fail "the window did not close again"
 
 "$karvon" >>"$HOME/app.log" 2>&1 &
 second=$!

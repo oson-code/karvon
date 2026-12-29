@@ -21,6 +21,17 @@ pub enum EngineState {
     },
 }
 
+/// Whether every program goes through the engine.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TunState {
+    /// Karvon cannot do this on this system yet.
+    Unsupported,
+    #[default]
+    Off,
+    On,
+}
+
 /// A profile without its link, which only the app itself needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProfileInfo {
@@ -53,6 +64,7 @@ impl From<&Profile> for ProfileInfo {
 pub struct Status {
     pub engine: EngineState,
     pub system_proxy: bool,
+    pub tun: TunState,
     pub mode: Mode,
     /// The local port for programs that are set up by hand.
     pub port: u16,

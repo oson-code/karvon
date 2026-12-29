@@ -8,6 +8,7 @@ import { usePageStatus } from '~hooks/status'
 import ModeCard from '~modules/home/containers/mode-card'
 import ProfileSummary from '~modules/home/containers/profile-summary'
 import ProxyCard from '~modules/home/containers/proxy-card'
+import TunCard from '~modules/home/containers/tun-card'
 import { api } from '~services/api'
 
 const FirstProfile = () => {
@@ -33,6 +34,7 @@ const HomeContainer = () => {
         <ProblemAlert problem={engine.problem} onRetry={() => retry.mutate()} isRetrying={retry.isPending} />
       )}
       <ProxyCard />
+      <TunCard />
       <ModeCard />
       <ProfileSummary />
     </div>

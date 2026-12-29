@@ -1,7 +1,7 @@
 use karvon_core::{
     config::Mode,
     profiles::ProfileId,
-    session::{Problem, Session, SessionError},
+    session::{Problem, Session, SessionError, TunState},
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _};
@@ -21,6 +21,7 @@ pub(super) enum Action {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Change {
     ToggleProxy,
+    ToggleTun,
     Mode(Mode),
     Profile(ProfileId),
     Node { group: String, member: String },
@@ -62,6 +63,8 @@ impl Change {
         match self {
             Self::ToggleProxy if session.status().system_proxy => session.turn_proxy_off().await,
             Self::ToggleProxy => session.turn_proxy_on().await,
+            Self::ToggleTun if session.status().tun == TunState::On => session.turn_tun_off().await,
+            Self::ToggleTun => session.turn_tun_on().await,
             Self::Mode(mode) => session.set_mode(mode).await,
             Self::Profile(id) => session.activate(id).await,
             Self::Node { group, member } => session.select(&group, &member).await,

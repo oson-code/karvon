@@ -8,6 +8,7 @@ mod compile;
 mod error;
 mod groups;
 mod preferences;
+mod runner;
 mod status;
 
 use std::{
@@ -21,17 +22,21 @@ use tokio::{
     time::{self, MissedTickBehavior},
 };
 
-use self::actor::{Action, Actor, Request, State};
+use self::{
+    actor::{Action, Actor, Request, State},
+    runner::Runners,
+};
 use crate::{
     config::Mode,
     engine::{Controller, ControllerError, Sidecar, files, plugins},
+    helper::Helper,
     profiles::{self, Link, ProfileId, Profiles},
     system_proxy::{Desktop, SystemProxy},
 };
 
 pub use error::{Problem, SessionError};
 pub use groups::{Group, Member};
-pub use status::{EngineState, ProfileInfo, Status};
+pub use status::{EngineState, ProfileInfo, Status, TunState};
 
 /// Answers with an empty page from almost anywhere. Other clients test with it as well, so the
 /// numbers can be compared.
@@ -46,6 +51,8 @@ const UPDATE_CHECK: Duration = Duration::from_secs(10 * 60);
 pub struct Folders {
     /// The engine's executable.
     pub engine: PathBuf,
+    /// The program of the privileged helper.
+    pub helper: PathBuf,
     /// The bundled plugins, one `.wasm` file for each node type.
     pub plugins: PathBuf,
     /// Everything that belongs to this user.
@@ -57,6 +64,7 @@ pub struct Folders {
 pub struct Session {
     requests: mpsc::Sender<Request>,
     state: watch::Receiver<State>,
+    helper: Helper,
 }
 
 impl Session {
@@ -78,8 +86,17 @@ impl Session {
         let _ = proxy.recover();
         let work_dir = folders.data.join("engine");
         let sidecar = Sidecar::new(&folders.engine, &work_dir)?;
+        let helper = Helper {
+            address: karvon_protocol::address().to_owned(),
+            program: folders.helper.clone(),
+            plugins: folders.plugins.clone(),
+        };
+        let runners = Runners {
+            sidecar: Arc::new(sidecar),
+            helper: helper.clone(),
+        };
         let actor = Actor::new(
-            Arc::new(sidecar),
+            runners,
             plugins::install(&folders.plugins, &work_dir)?,
             Profiles::open(folders.data.join("profiles"))?,
             folders.data.join("preferences.json"),
@@ -88,7 +105,11 @@ impl Session {
         let state = actor.watch();
         let (requests, receiver) = mpsc::channel(16);
         tokio::spawn(actor.run(receiver));
-        let session = Self { requests, state };
+        let session = Self {
+            requests,
+            state,
+            helper,
+        };
         tokio::spawn(session.clone().keep_updated());
         Ok(session)
     }
@@ -200,6 +221,50 @@ impl Session {
     /// Fails if the system refuses.
     pub async fn turn_proxy_off(&self) -> Result<(), SessionError> {
         self.ask(Action::ProxyOff).await
+    }
+
+    /// Sends the traffic of every program through the engine. The helper has to be installed.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the engine does not run, if the helper has to be installed or updated first, or if
+    /// the engine does not start with TUN. It keeps running without TUN then.
+    pub async fn turn_tun_on(&self) -> Result<(), SessionError> {
+        self.ask(Action::TunOn).await
+    }
+
+    /// Goes back to an engine that only programs with proxy settings use.
+    ///
+    /// # Errors
+    ///
+    /// Fails if that engine does not start.
+    pub async fn turn_tun_off(&self) -> Result<(), SessionError> {
+        self.ask(Action::TunOff).await
+    }
+
+    /// Installs or updates the privileged helper. The system asks for an administrator's password.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the user does not allow it, or if this system cannot run it.
+    pub async fn install_helper(&self) -> Result<(), SessionError> {
+        self.turn_tun_off().await?;
+        Ok(self.helper.install().await?)
+    }
+
+    /// Removes the privileged helper. The system asks for an administrator's password.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the user does not allow it.
+    pub async fn remove_helper(&self) -> Result<(), SessionError> {
+        self.turn_tun_off().await?;
+        Ok(self.helper.uninstall().await?)
+    }
+
+    /// Whether the privileged helper is installed, whatever its version.
+    pub async fn has_helper(&self) -> bool {
+        self.helper.is_installed().await
     }
 
     /// Starts the engine again after it failed.

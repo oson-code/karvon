@@ -2,7 +2,7 @@
 
 use karvon_core::{
     config::Mode,
-    session::{Group, Status},
+    session::{Group, Status, TunState},
 };
 
 use super::{
@@ -13,7 +13,7 @@ use crate::locale::Locale;
 
 /// Every translated text in the tray menu.
 #[cfg(test)]
-pub(crate) const TEXT_KEYS: [&str; 14] = [
+pub(crate) const TEXT_KEYS: [&str; 15] = [
     "tray.open",
     "tray.quit",
     "tray.more",
@@ -23,6 +23,7 @@ pub(crate) const TEXT_KEYS: [&str; 14] = [
     "status.tun",
     "status.problem",
     "proxy.title",
+    "tun.title",
     "mode.title",
     "mode.rule",
     "mode.global",
@@ -74,10 +75,13 @@ pub(super) struct View {
 impl View {
     /// The whole menu.
     pub(super) fn entries(&self) -> Vec<Entry> {
-        vec![
+        let mut entries = vec![
             Entry::Text(self.text(self.state.text_key())),
             Entry::Line,
             self.proxy(),
+        ];
+        entries.extend(self.tun());
+        entries.extend([
             self.modes(),
             self.servers(),
             self.profiles(),
@@ -85,7 +89,8 @@ impl View {
             self.item("tray.open", Action::Open),
             Entry::Line,
             self.item("tray.quit", Action::Quit),
-        ]
+        ]);
+        entries
     }
 
     fn proxy(&self) -> Entry {
@@ -96,6 +101,17 @@ impl View {
             is_checked: status.is_some_and(|status| status.system_proxy),
             is_enabled: status.is_some_and(Status::is_running),
         }
+    }
+
+    /// Nothing where Karvon has no TUN.
+    fn tun(&self) -> Option<Entry> {
+        let status = self.status.as_ref()?;
+        (status.tun != TunState::Unsupported).then(|| Entry::Check {
+            label: self.text("tun.title"),
+            action: Action::Change(Change::ToggleTun),
+            is_checked: status.tun == TunState::On,
+            is_enabled: status.is_running(),
+        })
     }
 
     fn modes(&self) -> Entry {

@@ -12,6 +12,17 @@ pub enum LanAccess {
     Network,
 }
 
+/// Whose traffic the engine gets.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Traffic {
+    /// Programs that use the local port, by themselves or because of the system proxy.
+    #[default]
+    LocalPort,
+    /// Every program, through a virtual network card. Only the privileged helper can create it, so
+    /// it adds that part of the config itself.
+    Tun,
+}
+
 /// How much the engine writes to its log.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LogLevel {
@@ -28,6 +39,7 @@ pub struct Settings {
     /// The local port for HTTP and SOCKS.
     pub mixed_port: u16,
     pub lan_access: LanAccess,
+    pub traffic: Traffic,
     pub mode: Mode,
     pub log_level: LogLevel,
 }
@@ -37,6 +49,7 @@ impl Default for Settings {
         Self {
             mixed_port: 7890,
             lan_access: LanAccess::default(),
+            traffic: Traffic::default(),
             mode: Mode::default(),
             log_level: LogLevel::default(),
         }
@@ -101,5 +114,23 @@ impl Settings {
         for (key, value) in own {
             config.insert(key.into(), value);
         }
+        if self.traffic == Traffic::Tun {
+            answer_dns(config);
+        }
+    }
+}
+
+/// Programs that know nothing of the engine look up names by themselves and then only use the
+/// address. The engine has to give them these answers to know which name an address stands for;
+/// the profile's rules are about names.
+fn answer_dns(config: &mut Map<String, Value>) {
+    /// Names that only the local network knows, and one that Windows expects a certain answer for.
+    const REAL_ANSWERS: [&str; 3] = ["+.lan", "+.local", "+.msftncsi.com"];
+
+    let dns = config.entry("dns").or_insert_with(|| json!({}));
+    if let Value::Object(dns) = dns {
+        dns.insert("enable".into(), json!(true));
+        dns.entry("enhanced-mode").or_insert(json!("fake-ip"));
+        dns.entry("fake-ip-filter").or_insert(json!(REAL_ANSWERS));
     }
 }

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::error::SessionError;
 use crate::{
-    config::{self, Prepared, Report, Section, Settings, Source},
+    config::{self, Prepared, Report, Section, Settings, Source, Traffic},
     engine::Sidecar,
 };
 
@@ -11,6 +11,7 @@ use crate::{
 pub(super) struct Compiled {
     pub(super) config: String,
     pub(super) port: u16,
+    pub(super) traffic: Traffic,
     pub(super) group_names: Vec<String>,
     pub(super) report: Report,
 }
@@ -50,13 +51,14 @@ pub(super) fn compile(
             return Err(SessionError::Refused(complaint));
         }
     }
-    Ok(accepted(&prepared, settings.mixed_port))
+    Ok(accepted(&prepared, settings))
 }
 
-fn accepted(prepared: &Prepared, port: u16) -> Compiled {
+fn accepted(prepared: &Prepared, settings: &Settings) -> Compiled {
     Compiled {
         config: prepared.to_json(),
-        port,
+        port: settings.mixed_port,
+        traffic: settings.traffic,
         group_names: prepared.groups().map(Into::into).collect(),
         report: prepared.report().clone(),
     }

@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 
 pub use isolate::find_rejected_nodes;
 pub use report::{Notice, Report};
-pub use settings::{LanAccess, LogLevel, Mode, Settings};
+pub use settings::{LanAccess, LogLevel, Mode, Settings, Traffic};
 pub use yaml::YamlError;
 
 /// A YAML mapping, in the order the user wrote it.

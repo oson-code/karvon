@@ -4,6 +4,7 @@
   "action": {
     "add": "Qo‘shish",
     "cancel": "Bekor qilish",
+    "install": "O‘rnatish",
     "remove": "O‘chirish",
     "rename": "Nomini o‘zgartirish",
     "retry": "Qayta urinish",
@@ -20,6 +21,26 @@
     "on": "Tizim sozlamalariga amal qiladigan ilovalar Karvon orqali ishlaydi.",
     "off": "Ilovalar Karvonsiz ulanadi.",
     "manual": "O‘zingiz sozlaydigan ilovalar uchun manzil:"
+  },
+  "tun": {
+    "title": "TUN",
+    "on": "Barcha ilovalar Karvon orqali ishlaydi, hatto tizim proksisiga amal qilmaydiganlari ham.",
+    "off": "Tizim proksisiga amal qilmaydigan ilovalar Karvonsiz ulanadi."
+  },
+  "helper": {
+    "title": "TUN yordamchisi",
+    "present": "O‘rnatilgan",
+    "absent": "O‘rnatilmagan",
+    "confirmRemove": "TUN yordamchisiz ishlamaydi. O‘chirilsinmi?",
+    "password": "Tizim administrator parolini so‘raydi.",
+    "install": {
+      "title": "TUN yordamchisi o‘rnatilsinmi?",
+      "text": "Barcha ilovalar trafigi Karvon orqali o‘tishi uchun kichik yordamchi dastur administrator huquqi bilan ishlashi kerak. U bir marta o‘rnatiladi, istalgan vaqtda Sozlamalarda o‘chirish mumkin."
+    },
+    "update": {
+      "title": "TUN yordamchisi yangilansinmi?",
+      "text": "O‘rnatilgan yordamchi Karvonning boshqa versiyasiga tegishli."
+    }
   },
   "mode": {
     "title": "Rejim",
@@ -74,6 +95,13 @@
     "engine": "Yadro ishga tushmadi.",
     "engine-answer": "Yadro buni bajarmadi.",
     "system-proxy": "Tizim proksisini o‘zgartirib bo‘lmadi.",
+    "tun-unsupported": "TUN bu tizimda hali ishlamaydi.",
+    "helper-missing": "TUN yordamchisi o‘rnatilmagan yoki ishlamayapti.",
+    "helper-outdated": "TUN yordamchisini yangilash kerak.",
+    "helper-foreign": "TUN yordamchisi shu kompyuterning boshqa foydalanuvchisi uchun ishlaydi.",
+    "helper-not-allowed": "Karvonga bunga ruxsat berilmadi.",
+    "helper-setup": "TUN yordamchisini o‘rnatib yoki o‘chirib bo‘lmadi.",
+    "helper": "TUN yordamchisi ishlashdan to‘xtadi.",
     "not-running": "Yadro ishlamayapti.",
     "no-link": "Bu profil fayldan olingan, uni yangilab bo‘lmaydi.",
     "closed": "Karvon yopilmoqda."

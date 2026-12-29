@@ -84,6 +84,9 @@ jobs:
       - run: scripts/dev.sh scripts/proofs/hysteria1.sh
       - run: scripts/dev.sh scripts/proofs/system-proxy.sh
       - run: scripts/proofs/tun-linux.sh
+      - run: scripts/dev.sh cargo build -p karvon-service -p karvon-core --bins --example session
+      - run: docker build -t karvon-tun-test docker/tun-test
+      - run: scripts/proofs/tun-app-linux.sh
 
   # The app on a Linux desktop, used with the mouse, the keyboard and the tray icon.
   desktop:

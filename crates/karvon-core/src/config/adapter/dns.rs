@@ -34,8 +34,10 @@ pub(super) fn adapt(mut dns: Section, targets: &Targets, report: &mut Report) ->
         }
     }
     // The engine has no `redir-host`; plain answers are what it does.
-    if dns.shift_remove("enhanced-mode") == Some(json!("fake-ip")) {
-        adapted.insert("enhanced-mode".into(), json!("fake-ip"));
+    if let Some(mode) = dns.shift_remove("enhanced-mode") {
+        let is_fake = mode == json!("fake-ip");
+        let mode = if is_fake { "fake-ip" } else { "normal" };
+        adapted.insert("enhanced-mode".into(), json!(mode));
     }
     for list in SERVER_LISTS {
         let Some(servers) = dns.shift_remove(list) else {
@@ -46,8 +48,14 @@ pub(super) fn adapt(mut dns: Section, targets: &Targets, report: &mut Report) ->
             adapted.insert(list.into(), servers.into());
         }
     }
-    if !adapted.contains_key("nameserver") {
-        adapted.insert("nameserver".into(), json!(["system"]));
+    // TODO(debt T-017): TUN loads nothing with a name server on the same computer
+    //   What:      if the system asks a server such as dnsmasq on 127.0.0.1, and the profile names
+    //              no servers, TUN catches what that server asks and answers it with fake addresses.
+    //   Why:       no page loads until TUN is off again. systemd-resolved is not affected.
+    //   Done when: a page loads with TUN, dnsmasq and such a profile in tun-app-linux.sh.
+    // Without the second one, the engine would ask servers in China and at Google.
+    for list in ["nameserver", "default-nameserver"] {
+        adapted.entry(list).or_insert_with(|| json!(["system"]));
     }
     if let Some(Value::Object(policy)) = dns.shift_remove("nameserver-policy") {
         let policy = usable_policy(policy, targets, report);

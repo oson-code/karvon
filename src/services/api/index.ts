@@ -20,6 +20,11 @@ export const api = {
   setMode: (mode: Mode) => run('set_mode', { mode }),
   turnProxyOn: () => run('turn_proxy_on'),
   turnProxyOff: () => run('turn_proxy_off'),
+  turnTunOn: () => run('turn_tun_on'),
+  turnTunOff: () => run('turn_tun_off'),
+  hasHelper: () => invoke<boolean>('has_helper'),
+  installHelper: () => run('install_helper'),
+  removeHelper: () => run('remove_helper'),
   retry: () => run('retry'),
   select: (group: string, member: string) => run('select', { group, member }),
   testGroup: (group: string) => run('test_group', { group }),
@@ -33,4 +38,9 @@ export const api = {
 /** What the app tells the window by itself. */
 export const events = { status: 'status', problem: 'problem', closeAsked: 'close-asked' } as const
 
-export const keys = { status: ['status'], groups: ['groups'], engineVersion: ['engine-version'] } as const
+export const keys = {
+  status: ['status'],
+  groups: ['groups'],
+  engineVersion: ['engine-version'],
+  helper: ['helper'],
+} as const

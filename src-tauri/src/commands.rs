@@ -84,6 +84,31 @@ pub(crate) async fn turn_proxy_off(core: State<'_, Core>) -> Answer<()> {
 }
 
 #[tauri::command]
+pub(crate) async fn turn_tun_on(core: State<'_, Core>) -> Answer<()> {
+    answer(core.session()?.turn_tun_on().await)
+}
+
+#[tauri::command]
+pub(crate) async fn turn_tun_off(core: State<'_, Core>) -> Answer<()> {
+    answer(core.session()?.turn_tun_off().await)
+}
+
+#[tauri::command]
+pub(crate) async fn has_helper(core: State<'_, Core>) -> Answer<bool> {
+    Ok(core.session()?.has_helper().await)
+}
+
+#[tauri::command]
+pub(crate) async fn install_helper(core: State<'_, Core>) -> Answer<()> {
+    answer(core.session()?.install_helper().await)
+}
+
+#[tauri::command]
+pub(crate) async fn remove_helper(core: State<'_, Core>) -> Answer<()> {
+    answer(core.session()?.remove_helper().await)
+}
+
+#[tauri::command]
 pub(crate) async fn retry(core: State<'_, Core>) -> Answer<()> {
     answer(core.session()?.retry().await)
 }

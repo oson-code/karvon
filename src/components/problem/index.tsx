@@ -2,6 +2,7 @@ import { Alert, App, Button, Typography } from 'antd'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Problem } from '~services/api'
+import { isHelperNeed, useHelperStore } from '~store/helper-store'
 
 /** Finds the translated text of a problem. */
 export const useProblemText = () => {
@@ -16,14 +17,17 @@ const Detail = ({ problem }: { problem: Problem }) => (
   </Typography.Text>
 )
 
-/** Shows a problem in the corner of the window. */
+/** Shows a problem in the corner of the window, or asks for what would solve it. */
 export const useProblemNotice = () => {
   const { notification } = App.useApp()
   const text = useProblemText()
+  const askForHelper = useHelperStore((store) => store.ask)
   return useCallback(
     (problem: Problem) =>
-      notification.error({ message: text(problem), description: <Detail problem={problem} />, duration: 8 }),
-    [notification, text],
+      isHelperNeed(problem.code)
+        ? askForHelper(problem.code)
+        : notification.error({ message: text(problem), description: <Detail problem={problem} />, duration: 8 }),
+    [notification, text, askForHelper],
   )
 }
 

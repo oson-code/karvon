@@ -4,16 +4,16 @@ Open work, unverified checks, known limitations, bugs and assumptions of this pr
 matches a `TODO(<kind> ID)` block in the code unless its **Where** is `none`. Closed items are
 deleted; git keeps their history. Managed per the `project-todos` skill.
 
-**Next IDs:** A-001, T-017
+**Next IDs:** A-001, T-020
 
 ## Open
 
-### T-001 — TUN not run on macOS and Windows
-- **Kind:** verify
-- **Where:** none — needs macOS and Windows machines or CI runners
-- **What:** TUN was proven on Linux only (`scripts/proofs/tun-linux.sh`).
-- **Why:** milestone 2 builds the privileged service on the assumption that TUN starts everywhere.
-- **Done when:** a request is captured by TUN on macOS and on Windows, and the network works after the core is killed.
+### T-001 — TUN works on Linux only
+- **Kind:** task
+- **Where:** `crates/karvon-service/src/main.rs` (`main`)
+- **What:** the helper has no way to install itself, listen and set DNS on macOS and Windows.
+- **Why:** there, only programs that follow the system proxy go through Karvon.
+- **Done when:** TUN can be turned on in the app on macOS and Windows, and the network works after the engine, the helper or the app is killed.
 - **Raised:** 2026-12-29
 
 ### T-002 — our engine changes are not offered to clash-rs
@@ -78,4 +78,28 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 - **What:** the lists behind a profile's links are downloaded when it is added; without a subscription link there is no way to update them.
 - **Why:** old servers stop working, and the user has to add the file again.
 - **Done when:** such a profile can be updated by hand, and by itself after the interval in the profile.
+- **Raised:** 2026-12-29
+
+### T-017 — TUN loads nothing with a name server on the same computer
+- **Kind:** debt
+- **Where:** `crates/karvon-core/src/config/adapter/dns.rs` (`adapt`)
+- **What:** if the system asks a server such as dnsmasq on 127.0.0.1, and the profile names no servers, TUN catches what that server asks and answers it with fake addresses.
+- **Why:** no page loads until TUN is off again. systemd-resolved is not affected.
+- **Done when:** a page loads with TUN, dnsmasq and such a profile in `scripts/proofs/tun-app-linux.sh`.
+- **Raised:** 2026-12-29
+
+### T-018 — the helper trusts the files next to the app
+- **Kind:** debt
+- **Where:** `crates/karvon-service/src/setup.rs` (`install`)
+- **What:** it copies the engine and the plugins without checking that they are ours.
+- **Why:** a harmful program could change an app in the user's own folder, such as an AppImage, and wait until the user allows the next installation.
+- **Done when:** only files with the hashes of the same release are installed.
+- **Raised:** 2026-12-29
+
+### T-019 — the helper was never installed on a computer with SELinux
+- **Kind:** verify
+- **Where:** `crates/karvon-service/src/setup.rs` (`copy_programs`)
+- **What:** it was tested on Debian only; the labels for Fedora were never tried.
+- **Why:** SELinux may keep the service from starting, so that TUN cannot be turned on.
+- **Done when:** TUN was turned on in the app on Fedora with SELinux enforcing.
 - **Raised:** 2026-12-29
