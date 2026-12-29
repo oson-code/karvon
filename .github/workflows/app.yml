@@ -51,10 +51,6 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # The ignored tests need the engine and the plugins, which this job has.
-      # TODO(verify T-013): the system proxy has never run on macOS or Windows
-      #   What:      the code compiles for both, but only GNOME and KDE settings were really changed and restored.
-      #   Why:       a mistake there leaves a user without internet after closing Karvon.
-      #   Done when: the CI job passes with KARVON_TEST_SYSTEM_PROXY on macOS and Windows.
       - run: cargo test --workspace -- --include-ignored
         env:
           # Linux has no desktop here; scripts/proofs/system-proxy.sh covers it.

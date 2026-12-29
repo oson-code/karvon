@@ -32,14 +32,6 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 - **Done when:** the set follows the taskbar theme, and Settings offers the style choice.
 - **Raised:** 2026-12-29
 
-### T-007 — the new package workflow has not run
-- **Kind:** verify
-- **Where:** `.github/workflows/package.yml`
-- **What:** the first installers were built for all six systems, but without the plugins; the workflow was split per system since then and has not run in that form.
-- **Why:** the Intel Mac version is now built on an Apple silicon machine, which is untested.
-- **Done when:** every job is green and each of the six systems has an installer that contains the plugins.
-- **Raised:** 2026-12-29
-
 ### T-008 — the app has never been started on macOS
 - **Kind:** verify
 - **Where:** `scripts/build-app.sh`
@@ -71,14 +63,6 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 - **What:** separate HTTP and SOCKS proxies become one, and Windows forgets an address that was switched off.
 - **Why:** someone with such a setup has to enter it again after using Karvon.
 - **Done when:** every protocol's own address is saved and restored on each system.
-- **Raised:** 2026-12-29
-
-### T-013 — the system proxy has never run on macOS or Windows
-- **Kind:** verify
-- **Where:** `.github/workflows/app.yml` (`test`)
-- **What:** the code compiles for both, but only GNOME and KDE settings were really changed and restored.
-- **Why:** a mistake there leaves a user without internet after closing Karvon.
-- **Done when:** the CI job passes with KARVON_TEST_SYSTEM_PROXY on macOS and Windows.
 - **Raised:** 2026-12-29
 
 ### T-014 — the app has never been used on Windows
