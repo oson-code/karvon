@@ -16,7 +16,12 @@ karvon-core = { path = "../crates/karvon-core" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = ["image-png", "tray-icon"] }
+tauri-plugin-single-instance = "2"
 thiserror.workspace = true
+tokio = { version = "1", features = ["signal", "time"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [lints]
 workspace = true

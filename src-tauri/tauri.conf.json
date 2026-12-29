@@ -46,13 +46,14 @@
       "icons/icon.ico"
     ],
     "publisher": "Karvon contributors",
-    "homepage": "https://oson-code.github.io/karvon/",
+    "homepage": "https://karvon.osoncode.uz/",
     "shortDescription": "Desktop proxy client that reads Clash configs",
     "license": "GPL-3.0-only",
     "licenseFile": "../LICENSE",
     "resources": {
       "../LICENSE": "licenses/karvon-LICENSE.txt",
-      "binaries/clash-rs-LICENSE.txt": "licenses/clash-rs-LICENSE.txt"
+      "binaries/clash-rs-LICENSE.txt": "licenses/clash-rs-LICENSE.txt",
+      "plugins/*.wasm": "plugins/"
     },
     "macOS": {
       "signingIdentity": "-"

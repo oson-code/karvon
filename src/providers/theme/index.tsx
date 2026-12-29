@@ -14,9 +14,11 @@ const Theme = ({ children }: { children: ReactNode }) => {
     <ConfigProvider
       theme={{
         algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token: { colorPrimary: isDark ? '#1FA2A6' : '#0E5456' },
-        // The shade derived from a colour this dark is a muddy grey.
-        components: { Menu: { itemSelectedBg: isDark ? '#12393B' : '#DFEDED' } },
+        token: {
+          colorPrimary: isDark ? '#1FA2A6' : '#0E5456',
+          // The shade derived from a colour this dark is a muddy grey.
+          colorPrimaryBg: isDark ? '#12393B' : '#DFEDED',
+        },
       }}
     >
       <App className="h-full">{children}</App>

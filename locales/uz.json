@@ -1,13 +1,101 @@
 {
   "language": "O‘zbekcha",
-  "menu": { "home": "Bosh sahifa" },
-  "home": { "engine": "Yadro", "engineError": "Yadro ishga tushmadi", "language": "Til" },
+  "menu": { "home": "Bosh sahifa", "proxies": "Serverlar", "profiles": "Profillar", "settings": "Sozlamalar" },
+  "action": {
+    "add": "Qo‘shish",
+    "cancel": "Bekor qilish",
+    "remove": "O‘chirish",
+    "rename": "Nomini o‘zgartirish",
+    "retry": "Qayta urinish",
+    "test": "Tezlikni tekshirish",
+    "update": "Yangilash",
+    "use": "Tanlash"
+  },
+  "home": {
+    "empty": "Boshlash uchun profil qo‘shing. Havola yoki faylni provayderingiz beradi.",
+    "choose": "Serverni tanlash"
+  },
+  "proxy": {
+    "title": "Tizim proksisi",
+    "on": "Tizim sozlamalariga amal qiladigan ilovalar Karvon orqali ishlaydi.",
+    "off": "Ilovalar Karvonsiz ulanadi.",
+    "manual": "O‘zingiz sozlaydigan ilovalar uchun manzil:"
+  },
+  "mode": {
+    "title": "Rejim",
+    "rule": "Qoidalar",
+    "global": "Umumiy",
+    "direct": "To‘g‘ridan-to‘g‘ri",
+    "about": {
+      "rule": "Nima qaysi server orqali o‘tishini profil qoidalari belgilaydi.",
+      "global": "Hammasi bitta server orqali o‘tadi.",
+      "direct": "Hech narsa server orqali o‘tmaydi."
+    }
+  },
+  "profile": {
+    "add": "Profil qo‘shish",
+    "link": "Obuna havolasi",
+    "file": "Fayldan",
+    "empty": "Hali profil yo‘q.",
+    "active": "Ishlatilmoqda",
+    "local": "Fayldan",
+    "updated": "yangilangan: {{time}}",
+    "expires": "{{day}} gacha",
+    "confirmRemove": "Bu profil o‘chirilsinmi?"
+  },
+  "proxies": {
+    "automatic": "Bu guruhda serverni Karvon tanlaydi.",
+    "delay": "{{delay}} ms",
+    "timeout": "Javob yo‘q"
+  },
+  "settings": { "language": "Til", "engine": "Yadro" },
   "status": {
-    "title": "Holat",
     "off": "O‘chiq",
     "proxy": "Tizim proksisi yoqilgan",
     "tun": "TUN yoqilgan",
     "problem": "Muammo yuz berdi"
   },
-  "tray": { "open": "Karvonni ochish", "quit": "Chiqish" }
+  "tray": { "open": "Karvonni ochish", "quit": "Chiqish", "more": "Qolganlari Karvonda…", "servers": "Serverlar" },
+  "close": {
+    "title": "Karvondan chiqilsinmi?",
+    "text": "Ish stolingizda trey belgisi ko‘rinmaydi, shuning uchun yashirilgan oynani qayta ochib bo‘lmaydi. Uning o‘rniga oynani yig‘ib qo‘yish mumkin.",
+    "minimize": "Yig‘ish"
+  },
+  "problem": {
+    "unknown": "Xatolik yuz berdi.",
+    "link": "Bu havola yaroqsiz. Havolani to‘liq qilib qayta nusxalang.",
+    "unreachable": "Bu obuna serveriga ulanib bo‘lmadi.",
+    "server-refused": "Server yuklab olishni rad etdi. Havolaning muddati tugagan bo‘lishi mumkin.",
+    "no-profile": "Serverlari bor profil topilmadi.",
+    "download": "Profilni yuklab bo‘lmadi.",
+    "profile-refused": "Profilda xato bor, shuning uchun uni ishlatib bo‘lmaydi.",
+    "files": "Karvon o‘z fayllarini o‘qiy olmadi yoki saqlay olmadi.",
+    "port-taken": "Karvonga kerakli portni boshqa dastur band qilgan.",
+    "engine": "Yadro ishga tushmadi.",
+    "engine-answer": "Yadro buni bajarmadi.",
+    "system-proxy": "Tizim proksisini o‘zgartirib bo‘lmadi.",
+    "not-running": "Yadro ishlamayapti.",
+    "no-link": "Bu profil fayldan olingan, uni yangilab bo‘lmaydi.",
+    "closed": "Karvon yopilmoqda."
+  },
+  "notice": {
+    "title": "Bu profilda o‘zgartirilgan yoki tashlab ketilgan narsalar",
+    "unknown": "Profilda nimadir o‘zgartirildi.",
+    "node-unsupported": "{{node}}: {{kind}} turidagi serverlar qo‘llab-quvvatlanmaydi.",
+    "node-rejected": "{{node}}: bu serverning sozlamalari noto‘g‘ri.",
+    "node-incomplete": "{{position}}-serverning nomi yoki turi yo‘q.",
+    "node-name-taken": "{{node}}: bu nom boshqa server yoki guruhda bor.",
+    "node-unreachable": "{{node}}: unga {{through}} kerak, u esa tashlab ketilgan.",
+    "provider-missing": "{{provider}}: bu serverlar ro‘yxatini yuklab bo‘lmadi.",
+    "group-unsupported": "{{group}}: {{kind}} turidagi guruhlar qo‘llab-quvvatlanmaydi, serverni o‘zingiz tanlaysiz.",
+    "group-name-taken": "{{group}}: bu nom boshqa guruhda bor.",
+    "group-incomplete": "{{position}}-guruhning nomi yo‘q.",
+    "filter-invalid": "Bu filtrda xato bor, u ishlatilmadi: {{filter}}",
+    "group-empty": "{{group}}: server qolmadi, shuning uchun uning trafigi bloklanadi.",
+    "rule-unsupported": "Bu qoida qo‘llab-quvvatlanmaydi: {{rule}}",
+    "rule-blocked": "{{target}} tashlab ketilgan, shuning uchun bu qoida trafikni bloklaydi: {{rule}}",
+    "rule-provider-missing": "Bu qoida uchun ro‘yxat mavjud emas: {{rule}}",
+    "dns-server-unsupported": "Bu DNS serverni ishlatib bo‘lmaydi: {{server}}",
+    "setting-ignored": "Bu sozlama Karvonda ishlamaydi: {{setting}}"
+  }
 }

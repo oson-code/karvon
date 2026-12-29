@@ -15,13 +15,15 @@
     "types": ["vite/client"],
     "paths": {
       "@/*": ["./src/*"],
+      "~components/*": ["./src/components/*"],
       "~hooks/*": ["./src/hooks/*"],
       "~layouts/*": ["./src/layouts/*"],
       "~modules/*": ["./src/modules/*"],
       "~providers/*": ["./src/providers/*"],
       "~router": ["./src/router"],
       "~services/*": ["./src/services/*"],
-      "~store/*": ["./src/store/*"]
+      "~store/*": ["./src/store/*"],
+      "~utils/*": ["./src/utils/*"]
     }
   },
   "include": ["src"]

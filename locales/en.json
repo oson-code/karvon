@@ -1,13 +1,101 @@
 {
   "language": "English",
-  "menu": { "home": "Home" },
-  "home": { "engine": "Engine", "engineError": "The engine did not start", "language": "Language" },
+  "menu": { "home": "Home", "proxies": "Servers", "profiles": "Profiles", "settings": "Settings" },
+  "action": {
+    "add": "Add",
+    "cancel": "Cancel",
+    "remove": "Delete",
+    "rename": "Rename",
+    "retry": "Try again",
+    "test": "Test speed",
+    "update": "Update",
+    "use": "Use"
+  },
+  "home": {
+    "empty": "Add a profile to start. Your provider gives you a link or a file.",
+    "choose": "Choose a server"
+  },
+  "proxy": {
+    "title": "System proxy",
+    "on": "Apps that follow the system settings go through Karvon.",
+    "off": "Apps connect without Karvon.",
+    "manual": "Address for apps that you set up yourself:"
+  },
+  "mode": {
+    "title": "Mode",
+    "rule": "Rules",
+    "global": "Global",
+    "direct": "Direct",
+    "about": {
+      "rule": "The profile's rules decide what goes through which server.",
+      "global": "Everything goes through one server.",
+      "direct": "Nothing goes through a server."
+    }
+  },
+  "profile": {
+    "add": "Add a profile",
+    "link": "Subscription link",
+    "file": "From a file",
+    "empty": "There are no profiles yet.",
+    "active": "In use",
+    "local": "From a file",
+    "updated": "updated {{time}}",
+    "expires": "until {{day}}",
+    "confirmRemove": "Delete this profile?"
+  },
+  "proxies": {
+    "automatic": "Karvon chooses the server in this group.",
+    "delay": "{{delay}} ms",
+    "timeout": "No answer"
+  },
+  "settings": { "language": "Language", "engine": "Engine" },
   "status": {
-    "title": "Status",
     "off": "Off",
     "proxy": "System proxy is on",
     "tun": "TUN is on",
     "problem": "There is a problem"
   },
-  "tray": { "open": "Open Karvon", "quit": "Quit" }
+  "tray": { "open": "Open Karvon", "quit": "Quit", "more": "More in Karvon…", "servers": "Servers" },
+  "close": {
+    "title": "Quit Karvon?",
+    "text": "Your desktop shows no tray icon, so a hidden window could not be opened again. You can minimize it instead.",
+    "minimize": "Minimize"
+  },
+  "problem": {
+    "unknown": "Something went wrong.",
+    "link": "This link cannot be used. Copy the whole link again.",
+    "unreachable": "The server of this subscription cannot be reached.",
+    "server-refused": "The server refused the download. The link may have expired.",
+    "no-profile": "There is no profile with servers in it.",
+    "download": "The profile could not be downloaded.",
+    "profile-refused": "The profile has a mistake, so it cannot be used.",
+    "files": "Karvon could not read or save its files.",
+    "port-taken": "Another program uses the port that Karvon needs.",
+    "engine": "The engine did not start.",
+    "engine-answer": "The engine did not do this.",
+    "system-proxy": "The system proxy could not be changed.",
+    "not-running": "The engine is not running.",
+    "no-link": "This profile came from a file, so there is nothing to update it from.",
+    "closed": "Karvon is closing."
+  },
+  "notice": {
+    "title": "Changed or left out in this profile",
+    "unknown": "Something in the profile was changed.",
+    "node-unsupported": "{{node}}: servers of type {{kind}} are not supported.",
+    "node-rejected": "{{node}}: the settings of this server are wrong.",
+    "node-incomplete": "Server number {{position}} has no name or type.",
+    "node-name-taken": "{{node}}: another server or group has the same name.",
+    "node-unreachable": "{{node}}: it needs {{through}}, which was left out.",
+    "provider-missing": "{{provider}}: this list of servers could not be downloaded.",
+    "group-unsupported": "{{group}}: groups of type {{kind}} are not supported, so you choose the server yourself.",
+    "group-name-taken": "{{group}}: another group has the same name.",
+    "group-incomplete": "Group number {{position}} has no name.",
+    "filter-invalid": "This filter has a mistake and was not used: {{filter}}",
+    "group-empty": "{{group}}: no server is left, so its traffic is blocked.",
+    "rule-unsupported": "This rule is not supported: {{rule}}",
+    "rule-blocked": "{{target}} was left out, so this rule blocks its traffic: {{rule}}",
+    "rule-provider-missing": "The list for this rule does not exist: {{rule}}",
+    "dns-server-unsupported": "This DNS server cannot be used: {{server}}",
+    "setting-ignored": "This setting has no effect in Karvon: {{setting}}"
+  }
 }

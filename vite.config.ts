@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url))
-const folders = ['hooks', 'layouts', 'modules', 'providers', 'router', 'services', 'store']
+const folders = ['components', 'hooks', 'layouts', 'modules', 'providers', 'router', 'services', 'store', 'utils']
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

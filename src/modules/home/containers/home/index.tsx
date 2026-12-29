@@ -1,50 +1,41 @@
-import { Card, Descriptions, Select, Spin, Tag, Typography } from 'antd'
+import { FileTextOutlined } from '@ant-design/icons'
+import { Button, Empty } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { type EngineVersion, useEngineVersion } from '~hooks/engine'
-import { languages } from '~services/i18n/languages'
-import { useLanguageStore } from '~store/lang-store'
+import { useNavigate } from 'react-router-dom'
+import { ProblemAlert } from '~components/problem'
+import { useAction } from '~hooks/action'
+import { usePageStatus } from '~hooks/status'
+import ModeCard from '~modules/home/containers/mode-card'
+import ProfileSummary from '~modules/home/containers/profile-summary'
+import ProxyCard from '~modules/home/containers/proxy-card'
+import { api } from '~services/api'
 
-const languageOptions = Object.entries(languages).map(([value, texts]) => ({ value, label: String(texts.language) }))
-
-const EngineStatus = ({ engine }: { engine: EngineVersion }) => {
+const FirstProfile = () => {
   const { t } = useTranslation()
-  if (engine.state === 'loading') return <Spin size="small" />
-  if (engine.state === 'ready') return <>{engine.version}</>
+  const navigate = useNavigate()
   return (
-    <Typography.Text type="danger">
-      {t('home.engineError')}: {engine.reason}
-    </Typography.Text>
+    <Empty className="pt-24" image={<FileTextOutlined className="text-6xl opacity-40" />} description={t('home.empty')}>
+      <Button type="primary" onClick={() => void navigate('/profiles')}>
+        {t('profile.add')}
+      </Button>
+    </Empty>
   )
 }
 
 const HomeContainer = () => {
-  const { t } = useTranslation()
-  const { language, setLanguage } = useLanguageStore()
-  const engine = useEngineVersion()
+  const { engine, active } = usePageStatus()
+  const retry = useAction(api.retry)
 
+  if (active === null) return <FirstProfile />
   return (
-    <Card title={t('menu.home')}>
-      <Descriptions
-        column={1}
-        items={[
-          { key: 'status', label: t('status.title'), children: <Tag>{t('status.off')}</Tag> },
-          { key: 'engine', label: t('home.engine'), children: <EngineStatus engine={engine} /> },
-          {
-            key: 'language',
-            label: t('home.language'),
-            children: (
-              <Select
-                aria-label={t('home.language')}
-                className="w-40"
-                value={language}
-                options={languageOptions}
-                onChange={setLanguage}
-              />
-            ),
-          },
-        ]}
-      />
-    </Card>
+    <div className="flex flex-col gap-4">
+      {engine.state === 'failed' && (
+        <ProblemAlert problem={engine.problem} onRetry={() => retry.mutate()} isRetrying={retry.isPending} />
+      )}
+      <ProxyCard />
+      <ModeCard />
+      <ProfileSummary />
+    </div>
   )
 }
 
