@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="{{LANG}}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{meta.title}}</title>
+    <meta name="description" content="{{meta.description}}">
+    <meta name="theme-color" content="#0a3f41">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{meta.title}}">
+    <meta property="og:description" content="{{meta.description}}">
+    <meta property="og:url" content="{{URL}}">
+    <meta property="og:image" content="https://oson-code.github.io/karvon/assets/logo.png">
+    <link rel="canonical" href="{{URL}}">
+    {{ALTERNATES}}
+    <link rel="icon" href="{{BASE}}assets/icon.png">
+    <link rel="stylesheet" href="{{BASE}}assets/style.css">
+  </head>
+  <body>
+    <a class="skip" href="#main">{{nav.skip}}</a>
+    <header class="hero">
+      <nav class="bar" aria-label="{{nav.label}}">
+        <a class="brand" href="./"><img src="{{BASE}}assets/icon.png" width="36" height="36" alt="">Karvon</a>
+        <div class="languages">{{LANGUAGES}}</div>
+      </nav>
+      <div class="pitch">
+        <h1>{{hero.title}}</h1>
+        <p class="lead">{{hero.text}}</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/oson-code/karvon">{{hero.source}}</a>
+          <a class="link" href="#road">{{hero.road}}</a>
+        </div>
+        <p class="status">{{hero.status}}</p>
+      </div>
+      {{CARAVAN}}
+    </header>
+
+    <main id="main">
+      <section class="rules" aria-labelledby="rules-title">
+        <div class="wrap">
+          <h2 id="rules-title">{{rules.title}}</h2>
+          <p class="intro">{{rules.text}}</p>
+          <div class="routes">
+            <div class="route proxy">
+              <code>video.example.com</code>
+              <span class="rule"><code>DOMAIN-SUFFIX</code></span>
+              <strong>{{rules.proxy}}</strong>
+            </div>
+            <div class="route direct">
+              <code>192.168.1.20</code>
+              <span class="rule"><code>IP-CIDR</code></span>
+              <strong>{{rules.direct}}</strong>
+            </div>
+            <div class="route blocked">
+              <code>ads.example.net</code>
+              <span class="rule"><code>RULE-SET</code></span>
+              <strong>{{rules.blocked}}</strong>
+            </div>
+          </div>
+          <div class="modes">
+            <div><h3>{{modes.proxy.title}}</h3><p>{{modes.proxy.text}}</p></div>
+            <div><h3>{{modes.tun.title}}</h3><p>{{modes.tun.text}}</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="road" id="road" aria-labelledby="road-title">
+        <div class="wrap">
+          <h2 id="road-title">{{road.title}}</h2>
+          <p class="intro">{{road.text}}</p>
+          <ol class="stops">
+          {{STOPS}}
+          </ol>
+        </div>
+      </section>
+
+      <section class="protocols" aria-labelledby="protocols-title">
+        <div class="wrap">
+          <h2 id="protocols-title">{{protocols.title}}</h2>
+          <h3>{{protocols.ready}}</h3>
+          <ul class="names">{{READY}}</ul>
+          <h3>{{protocols.coming}}</h3>
+          <ul class="names coming">{{COMING}}</ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>{{footer.licence}}</p>
+        <p>{{footer.language}}</p>
+        <p class="links">
+          <a href="https://github.com/oson-code/karvon">GitHub</a>
+          <a href="https://github.com/oson-code/karvon/releases">{{footer.releases}}</a>
+          <a href="https://github.com/oson-code/karvon/issues">{{footer.issues}}</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

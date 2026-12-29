@@ -1,0 +1,120 @@
+@font-face { font-family: Unbounded; src: url(fonts/unbounded-latin-wght-normal.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: Unbounded; src: url(fonts/unbounded-cyrillic-wght-normal.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: 'Golos Text'; src: url(fonts/golos-text-latin-wght-normal.woff2) format('woff2'); font-weight: 400 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Golos Text'; src: url(fonts/golos-text-latin-ext-wght-normal.woff2) format('woff2'); font-weight: 400 900; font-display: swap; unicode-range: U+0100-02BA; }
+@font-face { font-family: 'Golos Text'; src: url(fonts/golos-text-cyrillic-wght-normal.woff2) format('woff2'); font-weight: 400 900; font-display: swap; unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+
+:root {
+  --night: #062b2d;
+  --teal: #0a3f41;
+  --dusk: #14777a;
+  --sand: #e9d3a4;
+  --cream: #f6e7c8;
+  --amber: #f2a541;
+  --ink: #12302f;
+  --display: Unbounded, 'Trebuchet MS', sans-serif;
+  --text: 'Golos Text', system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gutter: clamp(1.25rem, 5vw, 4rem);
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--night); color: var(--cream); font: 400 1.0625rem/1.6 var(--text); }
+a { color: inherit; text-underline-offset: 0.25em; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 4px; }
+h1, h2 { font-family: var(--display); font-weight: 600; line-height: 1.14; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: clamp(1.6rem, 3.6vw, 2.6rem); max-width: 22ch; }
+h3 { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
+.wrap { max-width: 72rem; margin-inline: auto; padding: clamp(4rem, 9vw, 7rem) var(--gutter); }
+.intro { max-width: 58ch; margin-top: 1.1rem; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; z-index: 2; background: var(--cream); color: var(--ink); padding: 0.6rem 1rem; }
+
+/* Hero: the sky fades into the dunes the caravan crosses. */
+.hero { display: flex; flex-direction: column; min-height: min(100svh, 58rem); overflow: hidden; background: linear-gradient(#0a3f41, #14777a 62%, #3c8f83); }
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem 1.5rem; padding: 1.25rem var(--gutter); }
+.brand { display: inline-flex; align-items: center; gap: 0.7rem; font: 600 1.1rem var(--display); text-decoration: none; }
+.languages { display: flex; gap: 0.25rem; }
+.languages a { padding: 0.45rem 0.7rem; border-radius: 6px; font-size: 0.95rem; text-decoration: none; }
+.languages a:hover { background: rgb(6 43 45 / 0.45); }
+.languages a[aria-current] { background: var(--night); }
+.pitch { width: 100%; max-width: 72rem; margin-inline: auto; padding: clamp(1.5rem, 5vh, 3.5rem) var(--gutter) 0; }
+h1 { font-size: clamp(2.1rem, 6.2vw, 4.4rem); max-width: 15ch; }
+.lead { max-width: 46ch; margin-top: 1.4rem; font-size: clamp(1.1rem, 1.6vw, 1.3rem); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.75rem; margin-top: 2rem; }
+.button { padding: 0.85rem 1.5rem; border-radius: 10px; background: var(--amber); color: #2a1a02; font-weight: 650; text-decoration: none; }
+.button:hover { background: #ffbd66; }
+.status { margin-top: 1.4rem; font-size: 0.98rem; }
+.caravan { display: block; flex: 1 0 auto; width: 100%; height: clamp(15rem, 34vw, 27rem); margin-top: -1rem; }
+.dune.far { fill: #2f8379; }
+.dune.middle { fill: #0f4a4b; }
+.dune.near { fill: var(--night); }
+.camel { fill: var(--cream); }
+.rope, .packets { fill: none; stroke-linecap: round; }
+.rope { stroke: var(--amber); stroke-width: 2.5; opacity: 0.55; }
+.packets { stroke: var(--amber); stroke-width: 5; stroke-dasharray: 1 46; }
+.knot { fill: var(--amber); }
+
+/* Rules: one line per connection, drawn as a route from a site to its exit. */
+.rules { background: var(--night); }
+.routes { display: grid; gap: 1rem; margin-top: 2.75rem; }
+.route { --line: var(--amber); display: grid; grid-template-columns: minmax(11rem, 1fr) minmax(12rem, 1.6fr) minmax(10rem, 1fr); align-items: center; gap: 1rem; }
+.route > code, .route > strong { padding: 0.8rem 1rem; border-radius: 10px; background: var(--teal); }
+.route code { font: 500 0.98rem var(--mono); }
+.route > strong { font-weight: 600; box-shadow: inset 4px 0 var(--line); }
+.route .rule { display: flex; justify-content: center; background: linear-gradient(var(--line), var(--line)) center / 100% 3px no-repeat; }
+.route .rule code { padding: 0.2rem 0.7rem; background: var(--night); font-size: 0.88rem; }
+.route.direct { --line: #7fd0b2; }
+.route.blocked { --line: #ef7b63; }
+.route.blocked .rule { background: linear-gradient(90deg, var(--line) 78%, transparent 78%) center / 100% 3px no-repeat; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2rem 4rem; margin-top: 3.5rem; }
+.modes p { margin-top: 0.4rem; max-width: 46ch; }
+
+/* The road: the amber line again, now with stops. */
+.road { background: var(--sand); color: var(--ink); }
+.stops { position: relative; margin-top: 3rem; padding: 0; list-style: none; }
+.stop { position: relative; display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: 4.5rem; padding-bottom: 2.4rem; }
+.stop:last-child { padding-bottom: 0; }
+.stop::before { content: ''; position: absolute; left: calc(9.5rem + 2.1rem); top: 0.8rem; bottom: -0.8rem; width: 4px; background: #a9741f; opacity: 0.35; }
+.stop.done::before { opacity: 1; }
+.stop:last-child::before { display: none; }
+.stop::after { content: ''; position: absolute; left: calc(9.5rem + 1.55rem); top: 0.3rem; width: 1.15rem; height: 1.15rem; border: 4px solid #a9741f; border-radius: 50%; background: var(--sand); }
+.stop.done::after { background: #a9741f; }
+.stop.now::after { left: calc(9.5rem + 1.3rem); top: 0.05rem; width: 1.65rem; height: 1.65rem; border-color: var(--teal); background: var(--amber); }
+.stop .state { grid-row: span 2; text-align: right; font-weight: 500; line-height: 1.7; }
+.stop.now .state { font-weight: 700; }
+.stop h3 + p { max-width: 56ch; }
+
+.protocols { background: var(--teal); }
+.protocols h3 { margin-top: 2.25rem; }
+.names { display: flex; flex-wrap: wrap; gap: 0.35rem 1.6rem; margin-top: 0.7rem; padding: 0; list-style: none; font: 500 clamp(1.15rem, 2.3vw, 1.6rem)/1.5 var(--display); }
+.names.coming { color: #a8cdc4; }
+
+footer { background: var(--night); }
+footer .wrap { padding-block: 3.5rem; }
+footer p { max-width: 64ch; }
+footer p + p { margin-top: 0.6rem; }
+footer .links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; margin-top: 1.5rem; }
+
+@media (max-width: 46rem) {
+  .route { grid-template-columns: 1fr; gap: 0; }
+  .route + .route { margin-top: 1rem; }
+  .route .rule { justify-content: flex-start; padding: 0.7rem 0 0.7rem 1.2rem; background: linear-gradient(var(--line), var(--line)) 1.2rem 0 / 3px 100% no-repeat; }
+  .route.blocked .rule { background: linear-gradient(var(--line) 78%, transparent 78%) 1.2rem 0 / 3px 100% no-repeat; }
+  .route .rule code { margin-left: 0.7rem; }
+  .stop { grid-template-columns: minmax(0, 1fr); padding-left: 2.75rem; }
+  .stop .state { text-align: left; }
+  .stop::before { left: 0.6rem; }
+  .stop::after { left: 0.05rem; }
+  .stop.now::after { left: -0.2rem; }
+  .caravan { height: 17rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .packets { animation: travel 3.2s linear infinite; }
+  .camel { animation: walk 1.6s ease-in-out calc(var(--step) * -0.37s) infinite alternate; }
+  @keyframes travel { to { stroke-dashoffset: 94; } }
+  @keyframes walk { from { translate: 0 0; } to { translate: 0 -0.55px; } }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

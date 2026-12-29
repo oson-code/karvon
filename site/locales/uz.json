@@ -1,0 +1,48 @@
+{
+  "language": "O‘zbekcha",
+  "meta": {
+    "title": "Karvon: macOS, Linux va Windows uchun proksi-klient",
+    "description": "Clash sozlamalarini o‘qiydigan bepul va ochiq kodli proksi-klient. Ishlab chiqilmoqda."
+  },
+  "nav": { "label": "Tillar va bosh sahifa", "skip": "Asosiy qismga o‘tish" },
+  "hero": {
+    "title": "Har bir ulanish o‘z yo‘lidan boradi",
+    "text": "Karvon — macOS, Linux va Windows uchun bepul proksi-klient. U sizda bor Clash sozlamalarini o‘qiydi.",
+    "source": "Kodni GitHub’da ko‘rish",
+    "road": "Hozir nima ishlaydi",
+    "status": "Karvon hali ishlab chiqilmoqda. Yuklab olish uchun versiya hozircha yo‘q."
+  },
+  "rules": {
+    "title": "Trafik yo‘lini sizning qoidalaringiz belgilaydi",
+    "text": "Karvon har bir ulanishni qoidalaringiz bilan solishtiradi: uni proksi orqali yuboradi, to‘g‘ridan-to‘g‘ri ulaydi yoki to‘sib qo‘yadi.",
+    "proxy": "Proksi orqali",
+    "direct": "To‘g‘ridan-to‘g‘ri",
+    "blocked": "To‘silgan"
+  },
+  "modes": {
+    "proxy": { "title": "Tizim proksisi", "text": "Brauzerlar va ko‘pchilik dasturlar uchun yetarli. Administrator huquqi kerak emas." },
+    "tun": { "title": "TUN", "text": "Barcha dasturlarni qamrab oladi, jumladan proksi sozlamalariga qaramaydigan o‘yinlar va terminal dasturlarini ham." }
+  },
+  "road": {
+    "title": "Birinchi versiyagacha bo‘lgan yo‘l",
+    "text": "Bekatni faqat sinovdan o‘tkazgandan keyin “tayyor” deb belgilaymiz.",
+    "done": "Tayyor",
+    "now": "Biz shu yerdamiz",
+    "next": "Oldinda",
+    "stops": {
+      "foundation": { "title": "Dastur ishga tushadi", "text": "Oyna, trey belgisi, proksi yadrosi va uchta til. Linux’da sinab ko‘rilgan." },
+      "proxy": { "title": "Tizim proksisi", "text": "Obunalarni qo‘shish, server tanlash, kechikishni solishtirish va hammasini treydan boshqarish." },
+      "tun": { "title": "Barcha tizimlarda TUN", "text": "Butun trafikni qamrab olish va nosozlikdan keyin tarmoqni to‘liq tiklash." },
+      "insight": { "title": "Hammasi ko‘z oldingizda", "text": "Jonli ulanishlar va trafik, qoidalar, jurnal va sozlamalar muharriri." },
+      "protocols": { "title": "Yana protokollar", "text": "HTTP, Hysteria 1, ShadowsocksR, Snell va Mieru." },
+      "release": { "title": "Birinchi versiya", "text": "O‘zi yangilanadigan, imzolangan o‘rnatuvchilar." }
+    }
+  },
+  "protocols": { "title": "Protokollar", "ready": "Yadroda hozir bor", "coming": "Tez orada" },
+  "footer": {
+    "licence": "Karvon — GPL-3.0 litsenziyasi ostidagi erkin dastur. Uning yadrosi — clash-rs.",
+    "language": "Karvon sizning tilingizda ham bo‘lsinmi? Bitta faylni tarjima qilish kifoya.",
+    "releases": "Versiyalar",
+    "issues": "Muammo haqida xabar berish"
+  }
+}

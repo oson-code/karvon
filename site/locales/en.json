@@ -1,0 +1,48 @@
+{
+  "language": "English",
+  "meta": {
+    "title": "Karvon: a proxy client for macOS, Linux and Windows",
+    "description": "A free, open source desktop proxy client that reads your Clash configs. In development."
+  },
+  "nav": { "label": "Languages and home", "skip": "Skip to content" },
+  "hero": {
+    "title": "Every connection takes the right road",
+    "text": "Karvon is a free desktop proxy client for macOS, Linux and Windows. It reads the Clash configs you already have.",
+    "source": "View the source on GitHub",
+    "road": "See what works today",
+    "status": "Karvon is in development. There is no release to download yet."
+  },
+  "rules": {
+    "title": "Your rules decide where traffic goes",
+    "text": "Karvon checks each connection against your rules and sends it through a proxy, straight to the internet, or nowhere at all.",
+    "proxy": "Through your proxy",
+    "direct": "Directly",
+    "blocked": "Blocked"
+  },
+  "modes": {
+    "proxy": { "title": "System proxy", "text": "Covers browsers and most apps. It needs no administrator rights." },
+    "tun": { "title": "TUN", "text": "Covers every app, including games and command line tools that ignore proxy settings." }
+  },
+  "road": {
+    "title": "The road to the first release",
+    "text": "We only mark a stop as done after testing it.",
+    "done": "Done",
+    "now": "We are here",
+    "next": "Ahead",
+    "stops": {
+      "foundation": { "title": "The app starts", "text": "Window, tray icon, proxy engine and three languages, tested on Linux." },
+      "proxy": { "title": "System proxy", "text": "Import subscriptions, pick a server, compare delays, and control it all from the tray." },
+      "tun": { "title": "TUN on every system", "text": "Capture all traffic, and restore the network cleanly if anything crashes." },
+      "insight": { "title": "See what is happening", "text": "Live connections and traffic, rules, logs, and a config editor." },
+      "protocols": { "title": "More protocols", "text": "HTTP, Hysteria 1, ShadowsocksR, Snell and Mieru." },
+      "release": { "title": "First release", "text": "Signed installers that update themselves." }
+    }
+  },
+  "protocols": { "title": "Protocols", "ready": "In the engine today", "coming": "On the way" },
+  "footer": {
+    "licence": "Karvon is free software under the GPL-3.0 licence. Its engine is clash-rs.",
+    "language": "Want Karvon in your language? It takes one translated file.",
+    "releases": "Releases",
+    "issues": "Report a problem"
+  }
+}
