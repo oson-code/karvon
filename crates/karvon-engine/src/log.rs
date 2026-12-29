@@ -10,13 +10,13 @@ const LINES: usize = 200;
 
 /// The last lines the engine wrote.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Log {
+pub(crate) struct Log {
     lines: Arc<Mutex<VecDeque<String>>>,
 }
 
 impl Log {
     /// Reads `output` until it ends. The engine would stall if nobody did.
-    pub(super) async fn follow(self, output: impl AsyncRead + Unpin) {
+    pub(crate) async fn follow(self, output: impl AsyncRead + Unpin) {
         let mut output = BufReader::new(output);
         let mut line = Vec::new();
         while let Ok(1..) = output.read_until(b'\n', &mut line).await {
@@ -26,7 +26,7 @@ impl Log {
     }
 
     /// The lines so far, oldest first.
-    pub(super) fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         let lines = self.lines.lock().expect("no thread panics with this lock");
         lines
             .iter()

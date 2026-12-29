@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::{Link, Subscription, Usage};
-use crate::{config::Section, files};
+use crate::{config::Section, engine::files};
 
 /// Why the profiles could not be read or changed.
 #[derive(Debug, Error)]

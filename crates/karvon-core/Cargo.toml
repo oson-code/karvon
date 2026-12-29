@@ -13,21 +13,15 @@ workspace = true
 [dependencies]
 base64 = "0.23.1"
 fancy-regex = "0.22.0"
-http-body-util = "0.1.5"
-hyper = { version = "1.13.1", features = ["client", "http1"] }
-hyper-util = { version = "0.1.22", features = ["tokio"] }
+karvon-engine = { path = "../karvon-engine" }
 percent-encoding = "2.3.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "charset", "http2"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
-sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 sysproxy = { git = "https://github.com/clash-verge-rev/sysproxy-rs", rev = "995ad8130bc6b9c5afb6ee46196dc60111baae76", version = "0.7.3", default-features = false }
 thiserror.workspace = true
-tokio = { version = "1.55.1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
 yaml-rust2 = "0.13.2"
 
-[target."cfg(windows)".dependencies]
-getrandom = "0.4.4"
-
 [dev-dependencies]
-tokio = { version = "1.55.1", features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

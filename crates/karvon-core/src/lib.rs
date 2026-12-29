@@ -4,8 +4,8 @@
 //! we bundle lives in [`engine`] and [`config`].
 
 pub mod config;
-pub mod engine;
-mod files;
 pub mod profiles;
 pub mod session;
 pub mod system_proxy;
+
+pub use karvon_engine as engine;

@@ -3,7 +3,11 @@
 use std::{fs, io, path::Path};
 
 /// Creates `dir` for this user only.
-pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
+///
+/// # Errors
+///
+/// Fails if the folder cannot be created or closed to other users.
+pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     // On Windows the user's own folders are already closed to others.
     #[cfg(unix)]
@@ -15,7 +19,11 @@ pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
 }
 
 /// Replaces `file` in one step, so that a crash never leaves half of it.
-pub(crate) fn write(file: &Path, text: &str) -> io::Result<()> {
+///
+/// # Errors
+///
+/// Fails if the file cannot be written.
+pub fn write(file: &Path, text: &str) -> io::Result<()> {
     let new = file.with_extension("new");
     fs::write(&new, text)?;
     fs::rename(new, file)

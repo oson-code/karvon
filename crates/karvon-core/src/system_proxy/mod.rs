@@ -18,7 +18,7 @@ use thiserror::Error;
 
 pub use desktop::{Desktop, DesktopProxy, SystemDesktop};
 
-use crate::files;
+use crate::engine::files;
 
 const HOST: &str = "127.0.0.1";
 

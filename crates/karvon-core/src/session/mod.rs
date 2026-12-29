@@ -11,9 +11,7 @@ mod preferences;
 mod status;
 
 use std::{
-    collections::BTreeMap,
-    fs, io,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
     time::{Duration, SystemTime},
 };
@@ -26,8 +24,7 @@ use tokio::{
 use self::actor::{Action, Actor, Request, State};
 use crate::{
     config::Mode,
-    engine::{Controller, ControllerError, Sidecar},
-    files,
+    engine::{Controller, ControllerError, Sidecar, files, plugins},
     profiles::{self, Link, ProfileId, Profiles},
     system_proxy::{Desktop, SystemProxy},
 };
@@ -83,7 +80,7 @@ impl Session {
         let sidecar = Sidecar::new(&folders.engine, &work_dir)?;
         let actor = Actor::new(
             Arc::new(sidecar),
-            install_plugins(&folders.plugins, &work_dir)?,
+            plugins::install(&folders.plugins, &work_dir)?,
             Profiles::open(folders.data.join("profiles"))?,
             folders.data.join("preferences.json"),
             Arc::new(proxy),
@@ -294,34 +291,4 @@ impl Session {
             }
         }
     }
-}
-
-/// Copies the plugins to where the engine may read them. Returns their paths by node type.
-fn install_plugins(from: &Path, work_dir: &Path) -> io::Result<BTreeMap<String, String>> {
-    const FOLDER: &str = "plugins";
-
-    let target = work_dir.join(FOLDER);
-    fs::create_dir_all(&target)?;
-    let mut plugins = BTreeMap::new();
-    let entries = match fs::read_dir(from) {
-        Ok(entries) => entries,
-        // Without plugins, their nodes are left out with a notice.
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(plugins),
-        Err(error) => return Err(error),
-    };
-    for entry in entries {
-        let path = entry?.path();
-        let is_plugin = path
-            .extension()
-            .is_some_and(|extension| extension == "wasm");
-        let (Some(kind), Some(file)) = (path.file_stem(), path.file_name()) else {
-            continue;
-        };
-        if is_plugin {
-            fs::copy(&path, target.join(file))?;
-            let relative = format!("{FOLDER}/{}", file.to_string_lossy());
-            plugins.insert(kind.to_string_lossy().into_owned(), relative);
-        }
-    }
-    Ok(plugins)
 }

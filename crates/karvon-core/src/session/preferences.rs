@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::error::SessionError;
 use crate::{
     config::{Mode, Settings},
-    files,
+    engine::files,
 };
 
 /// What the user chose, whatever the profile.

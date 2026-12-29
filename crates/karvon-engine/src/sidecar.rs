@@ -15,10 +15,9 @@ use tokio::{
 use super::{
     command::EngineCommand,
     controller::{Controller, ControllerError},
-    leftover,
+    files, leftover,
     log::Log,
 };
-use crate::files;
 
 /// The first start may download the databases for `GEOIP` and `GEOSITE` rules.
 const START_LIMIT: Duration = Duration::from_secs(60);
@@ -42,9 +41,9 @@ pub enum StartError {
     PortTaken(u16),
 }
 
-/// Runs the engine as a child of the app, with the rights of the user.
+/// Runs the engine as a child of this program, with the same rights.
 ///
-/// This is enough for the system proxy. TUN needs more rights than the user has.
+/// The rights of the user are enough for the system proxy. TUN needs those of the helper.
 #[derive(Debug)]
 pub struct Sidecar {
     command: EngineCommand,

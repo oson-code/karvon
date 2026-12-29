@@ -11,7 +11,7 @@ use std::{
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, Signal, System, UpdateKind};
 
 /// How long an engine may take to close its connections.
-pub(super) const STOP_LIMIT: Duration = Duration::from_secs(3);
+pub(crate) const STOP_LIMIT: Duration = Duration::from_secs(3);
 
 /// Stops engines that still use `work_dir` because the app crashed before it could stop them.
 /// They would keep the port that a new engine needs.
@@ -19,7 +19,7 @@ pub(super) const STOP_LIMIT: Duration = Duration::from_secs(3);
 /// # Errors
 ///
 /// Fails if the system does not list its processes, or if an engine cannot be ended.
-pub(super) fn stop_leftovers(work_dir: &Path) -> io::Result<()> {
+pub(crate) fn stop_leftovers(work_dir: &Path) -> io::Result<()> {
     let start = Instant::now();
     loop {
         let system = list(ProcessesToUpdate::All)?;
@@ -50,7 +50,7 @@ pub(super) fn stop_leftovers(work_dir: &Path) -> io::Result<()> {
 /// # Errors
 ///
 /// Fails if the system does not list its processes.
-pub(super) fn stop(pid: u32) -> io::Result<()> {
+pub(crate) fn stop(pid: u32) -> io::Result<()> {
     let pid = Pid::from_u32(pid);
     if let Some(process) = list(ProcessesToUpdate::Some(&[pid]))?.process(pid) {
         ask_to_stop(process);

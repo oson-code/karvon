@@ -1,20 +1,26 @@
-use std::{collections::BTreeMap, io, path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use http_body_util::{BodyExt as _, Full};
 use hyper::{
-    Method, Request, StatusCode,
+    Method, Request,
     body::Bytes,
     client::conn::http1,
     header::{CONTENT_TYPE, HOST},
 };
 use hyper_util::rt::TokioIo;
+use karvon_protocol::{Greeting, Question, Reply};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use thiserror::Error;
 use tokio::time;
 
-use crate::config::Mode;
+use crate::Mode;
 
 /// How long the engine may take to answer, on top of the time a request needs by itself.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -30,6 +36,8 @@ pub enum ControllerError {
     Unreachable(#[source] io::Error),
     #[error("the connection to the engine broke")]
     Broken(#[source] hyper::Error),
+    #[error("this is not a valid request")]
+    Invalid(#[source] hyper::http::Error),
     #[error("the engine did not answer in time")]
     TimedOut,
     /// The engine said no, in its own words.
@@ -74,15 +82,43 @@ struct Listener {
     active: bool,
 }
 
-/// Talks to a running engine through its local socket, or its named pipe on Windows.
+/// Talks to a running engine.
 #[derive(Debug, Clone)]
 pub struct Controller {
-    address: PathBuf,
+    access: Access,
+}
+
+#[derive(Debug, Clone)]
+enum Access {
+    /// The engine's own socket, or its named pipe on Windows.
+    Engine(PathBuf),
+    /// The privileged helper, which keeps the engine's socket to itself.
+    Helper(PathBuf),
 }
 
 impl Controller {
-    pub(super) fn new(address: PathBuf) -> Self {
-        Self { address }
+    pub(crate) fn new(address: PathBuf) -> Self {
+        let access = Access::Engine(address);
+        Self { access }
+    }
+
+    /// Reaches the engine that the helper listening at `address` runs.
+    #[must_use]
+    pub fn through_helper(address: PathBuf) -> Self {
+        let access = Access::Helper(address);
+        Self { access }
+    }
+
+    /// Passes a request on as it is, and returns the engine's answer whatever it says.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this is not a valid request, or if the engine does not answer.
+    pub async fn pass_on(&self, question: Question) -> Result<Reply, ControllerError> {
+        match &self.access {
+            Access::Engine(address) => ask_engine(address, question).await,
+            Access::Helper(address) => ask_helper(address, question).await,
+        }
     }
 
     /// The version of the running engine.
@@ -209,70 +245,67 @@ impl Controller {
         body: Option<&Value>,
         limit: Duration,
     ) -> Result<Bytes, ControllerError> {
-        let body = body.map(Value::to_string).unwrap_or_default();
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(HOST, "engine")
-            .header(CONTENT_TYPE, "application/json")
-            .body(Full::new(Bytes::from(body)))
-            .expect("escaped paths and fixed headers are always valid");
-        time::timeout(limit, self.exchange(request))
-            .await
-            .map_err(|_| ControllerError::TimedOut)?
-    }
-
-    async fn exchange(&self, request: Request<Full<Bytes>>) -> Result<Bytes, ControllerError> {
-        let stream = connect(&self.address)
-            .await
-            .map_err(ControllerError::Unreachable)?;
-        let (mut sender, connection) = http1::handshake(TokioIo::new(stream))
-            .await
-            .map_err(ControllerError::Broken)?;
-        let exchange = async {
-            let response = sender.send_request(request).await?;
-            let status = response.status();
-            let body = response.into_body().collect().await?.to_bytes();
-            Ok((status, body))
+        let question = Question {
+            method: method.to_string(),
+            path: path.to_owned(),
+            body: body.map(Value::to_string).unwrap_or_default(),
         };
-        // The connection moves the bytes and ends by itself; its errors reach `exchange` as well.
-        let driven = async {
-            let _ = connection.await;
-            std::future::pending::<()>().await;
-        };
-        let answer = tokio::select! {
-            answer = exchange => answer,
-            () = driven => unreachable!("never finishes"),
-        };
-        let (status, body) = answer.map_err(ControllerError::Broken)?;
-        if status.is_success() {
-            Ok(body)
+        let reply = time::timeout(limit, self.pass_on(question))
+            .await
+            .map_err(|_| ControllerError::TimedOut)??;
+        if (200..300).contains(&reply.status) {
+            Ok(reply.body.into())
         } else {
-            Err(refusal(status, &body))
+            Err(refusal(reply))
         }
     }
 }
 
-#[cfg(unix)]
-async fn connect(address: &std::path::Path) -> io::Result<tokio::net::UnixStream> {
-    tokio::net::UnixStream::connect(address).await
+async fn ask_engine(address: &Path, question: Question) -> Result<Reply, ControllerError> {
+    let request = Request::builder()
+        .method(question.method.as_str())
+        .uri(question.path)
+        .header(HOST, "engine")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Full::new(Bytes::from(question.body)))
+        .map_err(ControllerError::Invalid)?;
+    let stream = karvon_protocol::connect(address)
+        .await
+        .map_err(ControllerError::Unreachable)?;
+    let (mut sender, connection) = http1::handshake(TokioIo::new(stream))
+        .await
+        .map_err(ControllerError::Broken)?;
+    let exchange = async {
+        let response = sender.send_request(request).await?;
+        let status = response.status();
+        let body = response.into_body().collect().await?.to_bytes();
+        Ok((status, body))
+    };
+    // The connection moves the bytes and ends by itself; its errors reach `exchange` as well.
+    let driven = async {
+        let _ = connection.await;
+        std::future::pending::<()>().await;
+    };
+    let answer = tokio::select! {
+        answer = exchange => answer,
+        () = driven => unreachable!("never finishes"),
+    };
+    let (status, body) = answer.map_err(ControllerError::Broken)?;
+    Ok(Reply {
+        status: status.as_u16(),
+        body: String::from_utf8_lossy(&body).into_owned(),
+    })
 }
 
-#[cfg(windows)]
-async fn connect(
-    address: &std::path::Path,
-) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
-    /// Another client took the free end of the pipe; the engine is about to offer a new one.
-    const PIPE_BUSY: i32 = 231;
-
-    loop {
-        match tokio::net::windows::named_pipe::ClientOptions::new().open(address) {
-            Err(error) if error.raw_os_error() == Some(PIPE_BUSY) => {
-                time::sleep(Duration::from_millis(20)).await;
-            }
-            result => return result,
-        }
-    }
+async fn ask_helper(address: &Path, question: Question) -> Result<Reply, ControllerError> {
+    let ask = async {
+        let mut helper = karvon_protocol::connect(address).await?;
+        // Whoever started the engine there has checked who the helper is.
+        let _: Greeting = karvon_protocol::read(&mut helper).await?;
+        karvon_protocol::write(&mut helper, &karvon_protocol::Request::Ask(question)).await?;
+        karvon_protocol::read(&mut helper).await
+    };
+    ask.await.map_err(ControllerError::Unreachable)
 }
 
 fn escape(text: &str) -> impl std::fmt::Display {
@@ -283,16 +316,17 @@ fn read<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, ControllerError> {
     serde_json::from_slice(bytes).map_err(ControllerError::Unexpected)
 }
 
-fn refusal(status: StatusCode, body: &[u8]) -> ControllerError {
+fn refusal(reply: Reply) -> ControllerError {
     #[derive(Deserialize)]
     struct Answer {
         message: String,
     }
-    let message = serde_json::from_slice(body)
-        .map(|answer: Answer| answer.message)
-        .unwrap_or_else(|_| String::from_utf8_lossy(body).into_owned());
+    let message = match serde_json::from_str(&reply.body) {
+        Ok(Answer { message }) => message,
+        Err(_) => reply.body,
+    };
     ControllerError::Refused {
-        status: status.as_u16(),
+        status: reply.status,
         message,
     }
 }
