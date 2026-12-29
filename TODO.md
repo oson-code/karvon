@@ -32,15 +32,6 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 - **Done when:** the set follows the taskbar theme, and Settings offers the style choice.
 - **Raised:** 2026-12-29
 
-### T-008 — the app has never been started on macOS
-- **Kind:** verify
-- **Where:** `scripts/build-app.sh`
-- **What:** the app builds and passes its tests on GitHub's Mac, but nobody has opened it on one.
-- **Why:** the menu bar icon, the Dock icon and the signature only show their real behaviour on a Mac.
-- **Done when:** the built app opens, the menu bar icon is readable on light and dark bars, and a click on the Dock icon brings back the closed window.
-- **Who:** the project owner, who has a Mac.
-- **Raised:** 2026-12-29
-
 ### T-010 — ShadowsocksR over http_* can wait for the client
 - **Kind:** debt
 - **Where:** `plugins/ssr/src/obfs/http.rs` (`MIN_DATA`)
