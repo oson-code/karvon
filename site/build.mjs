@@ -10,16 +10,16 @@ const SITE = 'https://karvon.osoncode.uz/'
 /** The road to the first release. Move `now` along, and mark finished stops `done`. */
 const STOPS = [
   ['foundation', 'done'],
+  ['protocols', 'done'],
   ['proxy', 'now'],
   ['tun', 'next'],
   ['insight', 'next'],
-  ['protocols', 'next'],
   ['release', 'next'],
 ]
-const PROTOCOLS = {
-  ready: ['Shadowsocks', 'VMess', 'VLESS', 'Trojan', 'Hysteria2', 'TUIC', 'AnyTLS', 'WireGuard', 'SSH', 'Tailscale', 'SOCKS5'],
-  coming: ['HTTP', 'Hysteria 1', 'ShadowsocksR', 'Snell', 'Mieru'],
-}
+const PROTOCOLS = [
+  'Shadowsocks', 'VMess', 'VLESS', 'Trojan', 'Hysteria2', 'TUIC', 'AnyTLS', 'WireGuard', 'SSH', 'Tailscale', 'SOCKS5',
+  'HTTP', 'Hysteria 1', 'ShadowsocksR', 'Snell', 'Mieru',
+]
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -68,8 +68,7 @@ const render = (template, locales, language) => {
     LANGUAGES: languageLinks(locales, language, base),
     CARAVAN: caravan(),
     STOPS: stops(t),
-    READY: list(PROTOCOLS.ready),
-    COMING: list(PROTOCOLS.coming),
+    PROTOCOLS: list(PROTOCOLS),
   }
   return template.replace(/\{\{([\w.]+)\}\}/g, (_, key) => blocks[key] ?? t(key))
 }

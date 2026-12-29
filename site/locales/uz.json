@@ -38,7 +38,7 @@
       "release": { "title": "Birinchi versiya", "text": "O‘zi yangilanadigan, imzolangan o‘rnatuvchilar." }
     }
   },
-  "protocols": { "title": "Protokollar", "ready": "Yadroda hozir bor", "coming": "Tez orada" },
+  "protocols": { "title": "Protokollar" },
   "footer": {
     "licence": "Karvon — GPL-3.0 litsenziyasi ostidagi erkin dastur. Uning yadrosi — clash-rs.",
     "language": "Karvon sizning tilingizda ham bo‘lsinmi? Bitta faylni tarjima qilish kifoya.",

@@ -38,7 +38,7 @@
       "release": { "title": "First release", "text": "Signed installers that update themselves." }
     }
   },
-  "protocols": { "title": "Protocols", "ready": "In the engine today", "coming": "On the way" },
+  "protocols": { "title": "Protocols" },
   "footer": {
     "licence": "Karvon is free software under the GPL-3.0 licence. Its engine is clash-rs.",
     "language": "Want Karvon in your language? It takes one translated file.",

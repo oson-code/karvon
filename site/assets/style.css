@@ -87,9 +87,7 @@ h1 { font-size: clamp(2.1rem, 6.2vw, 4.4rem); max-width: 15ch; }
 .stop h3 + p { max-width: 56ch; }
 
 .protocols { background: var(--teal); }
-.protocols h3 { margin-top: 2.25rem; }
-.names { display: flex; flex-wrap: wrap; gap: 0.35rem 1.6rem; margin-top: 0.7rem; padding: 0; list-style: none; font: 500 clamp(1.15rem, 2.3vw, 1.6rem)/1.5 var(--display); }
-.names.coming { color: #a8cdc4; }
+.names { display: flex; flex-wrap: wrap; gap: 0.35rem 1.6rem; margin-top: 1.5rem; padding: 0; list-style: none; font: 500 clamp(1.15rem, 2.3vw, 1.6rem)/1.5 var(--display); }
 
 footer { background: var(--night); }
 footer .wrap { padding-block: 3.5rem; }
