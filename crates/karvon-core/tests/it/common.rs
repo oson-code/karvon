@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicU16, AtomicU32, Ordering},
         mpsc,
     },
     thread,
@@ -32,10 +32,17 @@ pub(crate) fn engine_binary() -> PathBuf {
         .expect("the engine is built for this system")
 }
 
-/// A port that nothing used a moment ago.
+/// A port for one test. It is lower than those the system chooses itself, so that no server of
+/// another test can get it before it is used, and far from the next one, because a session takes
+/// the port after it if this one is busy.
 pub(crate) fn free_port() -> u16 {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port");
-    listener.local_addr().expect("a bound socket").port()
+    static NEXT: AtomicU16 = AtomicU16::new(21_000);
+    loop {
+        let port = NEXT.fetch_add(50, Ordering::Relaxed);
+        if TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 /// A folder of one test, deleted with it.
