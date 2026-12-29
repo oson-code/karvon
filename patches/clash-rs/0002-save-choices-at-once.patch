@@ -1,0 +1,24 @@
+diff --git a/clash-lib/src/app/profile/mod.rs b/clash-lib/src/app/profile/mod.rs
+index 49a3c3c..a64ffbc 100644
+--- a/clash-lib/src/app/profile/mod.rs
++++ b/clash-lib/src/app/profile/mod.rs
+@@ -176,11 +176,17 @@ impl ThreadSafeCacheFile {
+         })
+     }
+ 
++    /// Remembers a choice and saves it at once: people choose rarely, and expect
++    /// the choice to survive even if the process is killed right afterwards.
+     pub async fn set_selected(&self, group: &str, server: &str) {
+-        let mut g = self.0.write().await;
+-        if g.persist.selected {
++        {
++            let mut g = self.0.write().await;
++            if !g.persist.selected {
++                return;
++            }
+             g.set_selected(group, server);
+         }
++        self.flush().await;
+     }
+ 
+     pub async fn get_selected(&self, group: &str) -> Option<String> {

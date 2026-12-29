@@ -90,6 +90,23 @@ async fn nodes_can_be_chosen_and_the_choice_is_remembered() {
     engine.stop().await.expect("the engine stops");
 }
 
+/// Windows always ends the engine like this, also when the user quits.
+#[tokio::test]
+#[ignore = "needs the engine binary"]
+async fn a_choice_is_remembered_even_if_the_engine_is_killed() {
+    let (dir, port) = (TempDir::new(), free_port());
+    let sidecar = sidecar(&dir);
+    let engine = start(&sidecar, port).await;
+    let choice = engine.controller().select("Main/1", "DIRECT").await;
+    choice.expect("a member");
+    drop(engine);
+
+    let engine = start(&sidecar, port).await;
+    let proxies = engine.controller().proxies().await.expect("an answer");
+    assert_eq!(proxies["Main/1"].now.as_deref(), Some("DIRECT"));
+    engine.stop().await.expect("the engine stops");
+}
+
 #[tokio::test]
 #[ignore = "needs the engine binary"]
 async fn delay_and_mode_work() {
