@@ -83,7 +83,7 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 
 ### T-013 — the system proxy has never run on macOS or Windows
 - **Kind:** verify
-- **Where:** `.github/workflows/ci.yml` (`app`)
+- **Where:** `.github/workflows/app.yml` (`test`)
 - **What:** the code compiles for both, but only GNOME and KDE settings were really changed and restored.
 - **Why:** a mistake there leaves a user without internet after closing Karvon.
 - **Done when:** the CI job passes with KARVON_TEST_SYSTEM_PROXY on macOS and Windows.
