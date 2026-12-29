@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { caravan } from './caravan.mjs'
 
 const DEFAULT_LANGUAGE = 'en'
-const SITE = 'https://oson-code.github.io/karvon/'
+const SITE = 'https://karvon.osoncode.uz/'
 
 /** The road to the first release. Move `now` along, and mark finished stops `done`. */
 const STOPS = [
@@ -62,6 +62,7 @@ const render = (template, locales, language) => {
   const blocks = {
     LANG: language,
     BASE: base,
+    SITE,
     URL: `${SITE}${folder(language)}`,
     ALTERNATES: alternates(locales),
     LANGUAGES: languageLinks(locales, language, base),

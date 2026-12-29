@@ -2,9 +2,10 @@
 
 A desktop proxy client for macOS, Linux and Windows. It reads Clash configs, and runs
 [clash-rs](https://github.com/oxi-proxy/clash-rs) as its engine.
-Website: <https://oson-code.github.io/karvon/>
+Website: <https://karvon.osoncode.uz/>
 
-> Early development: the window, tray icon and engine start, but nothing is proxied yet.
+> Early development: subscriptions, choosing servers and the system proxy work, but were tried on
+> Linux only so far. TUN is not in the app yet.
 > Open work is listed in [TODO.md](TODO.md).
 
 ## Build on a Mac
@@ -57,13 +58,13 @@ GitHub Actions builds installers for all three systems, for Intel/AMD and ARM:
 
 ```bash
 scripts/dev.sh cargo clippy --workspace --all-targets -- -D warnings
-scripts/dev.sh cargo test --workspace
+scripts/dev.sh cargo test --workspace -- --include-ignored   # leave out the flag to skip the engine
 scripts/dev.sh npm run typecheck              # also: lint, test
 
 scripts/dev.sh scripts/proofs/plugin-http.sh  # traffic through the HTTP plugin
 scripts/proofs/tun-linux.sh                   # TUN, in a container with its own network
 docker build -t karvon-desktop-test docker/desktop-test
-scripts/proofs/desktop-linux.sh               # window and tray, with screenshots in .cache/desktop
+scripts/proofs/desktop-linux.sh               # the debug app, used like a person would; screenshots in .cache/desktop
 ```
 
 ## Layout
@@ -72,7 +73,8 @@ scripts/proofs/desktop-linux.sh               # window and tray, with screenshot
 |---|---|
 | `src/` | Interface (React) |
 | `src-tauri/` | Desktop shell: window, tray, commands |
-| `crates/karvon-core/` | Engine control, independent of the interface |
+| `crates/karvon-core/` | Engine control, and the adapter that makes mihomo profiles load; independent of the interface |
+| `patches/clash-rs/` | Our own changes to the engine, applied by `scripts/build-core.sh` |
 | `plugins/` | Protocols the engine lacks, as WebAssembly |
 | `locales/` | One file per language |
 | `icons/src/` | Source of the logo and tray icons; run `scripts/dev.sh scripts/render-icons.sh` after a change |
@@ -83,6 +85,15 @@ scripts/proofs/desktop-linux.sh               # window and tray, with screenshot
 
 Copy `locales/en.json` to `locales/<code>.json` and translate the values. The interface and the tray
 menu both find the file at the next build. The tests check that no text is missing.
+
+It also works without a build: put the file into the `locales` folder of the installed app and start
+it again. Texts that are missing there are shown in English.
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/io.github.oson-code.karvon/locales` |
+| Linux | `~/.local/share/io.github.oson-code.karvon/locales` |
+| Windows | `%LOCALAPPDATA%\io.github.oson-code.karvon\locales` |
 
 The landing page works the same way with `site/locales/`.
 
