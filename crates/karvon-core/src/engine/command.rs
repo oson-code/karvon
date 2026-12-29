@@ -39,13 +39,13 @@ impl EngineCommand {
     /// Prints the engine's version and exits.
     #[must_use]
     pub fn version(&self) -> Command {
-        let mut command = Command::new(&self.binary);
+        let mut command = command(&self.binary);
         command.arg("--version");
         command
     }
 
     fn base(&self, config: &Path) -> Command {
-        let mut command = Command::new(&self.binary);
+        let mut command = command(&self.binary);
         command
             .current_dir(&self.work_dir)
             .arg("--directory")
@@ -54,6 +54,19 @@ impl EngineCommand {
             .arg(config);
         command
     }
+}
+
+/// Runs `binary` without the console window that Windows would open for it.
+fn command(binary: &Path) -> Command {
+    #[cfg_attr(not(windows), expect(unused_mut, reason = "changed on Windows only"))]
+    let mut command = Command::new(binary);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 #[cfg(test)]

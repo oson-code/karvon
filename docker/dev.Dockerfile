@@ -25,4 +25,9 @@ ENV WASMTIME_VERSION=52.0.1
 RUN curl -sSfL "https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME_VERSION}/wasmtime-v${WASMTIME_VERSION}-$(uname -m)-linux.tar.xz" \
     | tar -xJ -C /usr/local/bin --strip-components=1 --wildcards '*/wasmtime'
 
+# scripts/proofs/system-proxy.sh changes the proxy the way GNOME and KDE do.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gsettings-desktop-schemas libglib2.0-bin libkf6config-bin \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /work
