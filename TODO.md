@@ -19,9 +19,9 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 ### T-002 — our engine changes are not offered to clash-rs
 - **Kind:** task
 - **Where:** none — `patches/clash-rs/`, whose files hold no comments of ours
-- **What:** Hysteria 1 and saving a chosen server at once exist only as patches on top of clash-rs.
+- **What:** Hysteria 1, saving a chosen server at once, and keeping other VPNs working with TUN exist only as patches on top of clash-rs.
 - **Why:** each new clash-rs version can break them, and the first one also restructures its Hysteria 2 code.
-- **Done when:** both changes are proposed to clash-rs as pull requests, and its answer is known.
+- **Done when:** all of them are proposed to clash-rs as pull requests, and its answer is known.
 - **Raised:** 2026-12-29
 
 ### T-005 — Windows does not use its light and dark tray icons

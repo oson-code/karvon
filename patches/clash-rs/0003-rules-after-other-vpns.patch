@@ -1,0 +1,88 @@
+Places the engine's routing rules after those of other VPNs.
+
+Without a priority, the kernel puts new rules before all others. Programs such as Tailscale have
+rules of their own (5210 to 5270), and lost their traffic as soon as TUN was on.
+
+diff --git a/oxi-tun/src/routes/linux.rs b/oxi-tun/src/routes/linux.rs
+index 6e7ccf1..75e7efb 100644
+--- a/oxi-tun/src/routes/linux.rs
++++ b/oxi-tun/src/routes/linux.rs
+@@ -25,6 +25,11 @@ use network_interface::NetworkInterface;
+ /// ids in iproute2's `rt_protos`.
+ const RULE_PROTOCOL: u8 = 236;
+ const MAIN_TABLE: u32 = 254;
++/// Priority of our last rule; the others come right before it. Without one,
++/// the kernel would put our rules before those of every other program, so that
++/// a VPN with rules of its own, such as Tailscale (5210 to 5270), would no
++/// longer get its traffic.
++const LAST_PRIORITY: u32 = 9010;
+ 
+ /// Sends `dest` through `via`, in the main table.
+ pub fn add_route(via: &NetworkInterface, dest: &IpNet) -> io::Result<()> {
+@@ -243,6 +248,7 @@ fn change_policy(
+ 
+     if device.is_some() {
+         remove_stale_rules();
++        set_priorities(&mut entries);
+         install_entries(&entries, PolicyEntry::add, PolicyEntry::del)
+     } else {
+         let mut first_error = None;
+@@ -255,6 +261,17 @@ fn change_policy(
+     }
+ }
+ 
++/// Numbers the rules, so that those added later come first.
++fn set_priorities(entries: &mut [PolicyEntry]) {
++    let rules = entries.iter_mut().filter_map(|entry| match &mut entry.message {
++        Entry::Rule(rule) => Some(rule),
++        Entry::Route(_) => None,
++    });
++    for (priority, rule) in (0..=LAST_PRIORITY).rev().zip(rules) {
++        rule.attributes.push(RuleAttribute::Priority(priority));
++    }
++}
++
+ fn install_entries(
+     entries: &[PolicyEntry],
+     mut add: impl FnMut(&PolicyEntry) -> io::Result<()>,
+@@ -470,6 +487,40 @@ fn our_own_dns_queries_bypass_the_interception() -> anyhow::Result<()> {
+     Ok(())
+ }
+ 
++#[cfg(test)]
++#[test]
++#[ignore = "requires a disposable Linux network namespace with loopback up"]
++fn a_vpn_with_rules_of_its_own_keeps_its_traffic() -> anyhow::Result<()> {
++    ip(&["link", "add", "tailscale0", "type", "dummy"])?;
++    scopeguard::defer! {
++        let _ = ip(&["link", "del", "tailscale0"]);
++    }
++    ip(&["link", "set", "tailscale0", "up"])?;
++    ip(&["route", "add", "100.64.0.0/10", "dev", "tailscale0", "table", "52"])?;
++    ip_rule(&["add", "priority", "5270", "table", "52"])?;
++    scopeguard::defer! {
++        let _ = ip_rule(&["del", "priority", "5270", "table", "52"]);
++    }
++    let before = ip_rule(&["show"])?;
++    let cfg = TunOptions {
++        enable: true,
++        route_all: true,
++        route_table: 23460,
++        so_mark: Some(1234),
++        dns_routes: DnsRoutes::Udp53,
++        ..Default::default()
++    };
++    setup_policy_routing(&cfg, &super::tun_interface("lo")?)?;
++    for (address, device) in [("100.64.0.1", "tailscale0"), ("192.0.2.1", "lo")] {
++        let route = ip(&["route", "get", address])?;
++        assert!(route.contains(&format!(" dev {device} ")), "{route}");
++    }
++    maybe_routes_clean_up(&cfg)?;
++    assert_eq!(ip_rule(&["show"])?, before);
++    ip(&["route", "del", "default", "dev", "lo", "table", "23460"])?;
++    Ok(())
++}
++
+ #[cfg(test)]
+ #[test]
+ #[ignore = "requires a disposable Linux network namespace with loopback up"]
