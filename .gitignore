@@ -3,7 +3,9 @@
 /dist/
 /site/dist/
 node_modules/
+/plugins/target/
 /src-tauri/binaries/
+/src-tauri/plugins/
 /src-tauri/gen/
 *.log
 .env

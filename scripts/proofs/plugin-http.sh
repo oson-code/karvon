@@ -9,7 +9,7 @@ dir="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 
 mkdir -p "$dir/plugins" "$dir/www"
-cp "$root/.cache/plugins/wasm32-wasip2/release/karvon_plugin_http.wasm" "$dir/plugins/http.wasm"
+cp "$root/src-tauri/plugins/http.wasm" "$dir/plugins/http.wasm"
 head -c 20000000 /dev/urandom >"$dir/www/blob"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$dir/www" >/dev/null 2>&1 &
 python3 "$root/scripts/proofs/connect-proxy.py" 3128 user secret >"$dir/proxy.log" &

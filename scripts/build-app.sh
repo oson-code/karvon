@@ -18,9 +18,10 @@ if [[ -n "$missing" ]]; then
 fi
 
 scripts/build-core.sh
+scripts/build-plugins.sh --fast
 npm ci
 # TODO(verify T-008): the app has never been started on macOS
-#   What:      the app's code passes the compiler for macOS, but nobody has built or opened it there.
+#   What:      the app builds and passes its tests on GitHub's Mac, but nobody has opened it on one.
 #   Why:       the menu bar icon, the Dock icon and the signature only show their real behaviour on a Mac.
 #   Done when: the built app opens, the menu bar icon is readable on light and dark bars, and a click
 #              on the Dock icon brings back the closed window.

@@ -2,22 +2,15 @@
 
 use std::collections::BTreeMap;
 
+use karvon_plugin_kit::bindings::exports::oxi_proxy::plugin::outbound::{
+    Address, Guest, GuestProxy, Packet, Proxy,
+};
+use karvon_plugin_kit::bindings::oxi_proxy::plugin::{host::Dialer, types::TlsOptions};
+use karvon_plugin_kit::{Connection, Plain, relay};
 use serde::Deserialize;
-use wit_bindgen::{StreamReader, StreamResult, StreamWriter};
+use wit_bindgen::StreamReader;
 
 use crate::connect::{self, Credentials};
-
-wit_bindgen::generate!({
-    path: "../wit",
-    world: "plugin",
-    generate_all,
-});
-
-use exports::oxi_proxy::plugin::outbound::{Address, Guest, GuestProxy, Packet, Proxy};
-use oxi_proxy::plugin::{host::Dialer, types::TlsOptions};
-
-/// How much to copy at once. The engine never delivers more than this per read.
-const READ_SIZE: usize = 64 * 1024;
 
 /// The proxy entry from the user's config, with the names Clash configs use.
 #[derive(Deserialize)]
@@ -89,25 +82,11 @@ impl GuestProxy for HttpProxy {
         )
         .map_err(|e| e.to_string())?;
 
-        let (mut to_server, outgoing) = wit_stream::new::<u8>();
-        let mut from_server = self.dial(dialer, outgoing).await?;
-        if !to_server.write_all(request).await.is_empty() {
-            return Err("proxy server closed the connection".into());
-        }
-        let early = read_reply(&mut from_server).await?;
-
+        let mut connection = self.dial(&dialer).await?;
+        connection.send(request).await?;
         // Client data may only follow once the server has opened the tunnel.
-        wit_bindgen::spawn_local(copy(tx, to_server));
-        if early.is_empty() {
-            return Ok(from_server);
-        }
-        let (mut to_client, incoming) = wit_stream::new::<u8>();
-        wit_bindgen::spawn_local(async move {
-            if to_client.write_all(early).await.is_empty() {
-                copy(from_server, to_client).await;
-            }
-        });
-        Ok(incoming)
+        let early = read_reply(&mut connection).await?;
+        Ok(relay(connection, tx, early, Plain, Plain))
     }
 
     async fn connect_datagram(
@@ -120,45 +99,24 @@ impl GuestProxy for HttpProxy {
 }
 
 impl HttpProxy {
-    async fn dial(
-        &self,
-        dialer: Dialer,
-        outgoing: StreamReader<u8>,
-    ) -> Result<StreamReader<u8>, String> {
+    async fn dial(&self, dialer: &Dialer) -> Result<Connection, String> {
         let server = self.server.clone();
         match &self.tls {
-            Some(tls) => dialer.connect_tls(server, tls.clone(), outgoing).await,
-            None => dialer.connect_tcp(server, outgoing).await,
+            Some(tls) => Connection::tls(dialer, server, tls.clone()).await,
+            None => Connection::tcp(dialer, server).await,
         }
     }
 }
 
 /// Reads until the reply header is complete; returns the tunnel bytes that came with it.
-async fn read_reply(from_server: &mut StreamReader<u8>) -> Result<Vec<u8>, String> {
+async fn read_reply(connection: &mut Connection) -> Result<Vec<u8>, String> {
     let mut received = Vec::new();
     loop {
-        let (status, chunk) = from_server.read(Vec::with_capacity(READ_SIZE)).await;
-        received.extend_from_slice(&chunk);
+        received.extend(connection.receive().await?);
         if let Some(early) = connect::parse_reply(&received).map_err(|e| e.to_string())? {
             return Ok(early);
         }
-        if !matches!(status, StreamResult::Complete(_)) {
-            return Err("proxy server closed the connection during the handshake".into());
-        }
     }
 }
 
-/// Copies `from` into `to` until either side ends.
-async fn copy(mut from: StreamReader<u8>, mut to: StreamWriter<u8>) {
-    loop {
-        let (status, chunk) = from.read(Vec::with_capacity(READ_SIZE)).await;
-        if !chunk.is_empty() && !to.write_all(chunk).await.is_empty() {
-            return;
-        }
-        if !matches!(status, StreamResult::Complete(_)) {
-            return;
-        }
-    }
-}
-
-export!(Component);
+karvon_plugin_kit::bindings::export!(Component with_types_in karvon_plugin_kit::bindings);

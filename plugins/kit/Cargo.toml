@@ -1,0 +1,11 @@
+[package]
+name = "karvon-plugin-kit"
+description = "Connection handling shared by the Karvon engine plugins"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+wit-bindgen.workspace = true
