@@ -1,0 +1,2819 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index aa339a8..4da97c3 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -2,7 +2,7 @@
+ 
+ ## Project Overview
+ 
+-ClashRS is a custom protocol, rule-based network proxy software written in Rust. It's a high-performance proxy with support for multiple protocols (Shadowsocks/SS2022, Trojan, VMess, VLESS, WireGuard, Tor, TUIC, Hysteria2, ShadowQUIC, AnyTLS, SSH, Tailscale, Socks5), flexible routing rules, DNS anti-spoofing, and cross-platform support.
++ClashRS is a custom protocol, rule-based network proxy software written in Rust. It's a high-performance proxy with support for multiple protocols (Shadowsocks/SS2022, Trojan, VMess, VLESS, WireGuard, Tor, TUIC, Hysteria, Hysteria2, ShadowQUIC, AnyTLS, SSH, Tailscale, Socks5), flexible routing rules, DNS anti-spoofing, and cross-platform support.
+ 
+ ## Workspace Structure
+ 
+@@ -71,7 +71,7 @@ pre-commit install
+ 
+ **clash_lib/src/proxy/** - Protocol implementations:
+ - `shadowsocks/`, `trojan/`, `vmess/`, `vless/`, `socks/` - Core proxy protocols
+-- `hysteria2/`, `tuic/`, `shadowquic/` - QUIC-based protocols
++- `hysteria/` (version 1), `hysteria2/`, `tuic/`, `shadowquic/` - QUIC-based protocols
+ - `anytls/` - AnyTLS protocol (inbound + outbound)
+ - `wg/` - WireGuard via boringtun
+ - `ssh/` - SSH tunneling
+diff --git a/clash-bin/tests/data/config/full.yaml b/clash-bin/tests/data/config/full.yaml
+index c898885..7c156a3 100644
+--- a/clash-bin/tests/data/config/full.yaml
++++ b/clash-bin/tests/data/config/full.yaml
+@@ -621,6 +621,34 @@ proxies:
+     gc-interval: 3000                   # ms; garbage collect expired sessions
+     gc-lifetime: 15000                  # ms; lifetime of a session before GC
+ 
++  # ── Hysteria (version 1) ──────────────────────────────────────────────────────
++  - name: hy1-example
++    type: hysteria
++    server: 1.2.3.4
++    port: 443
++    auth-str: "hy1-password"
++    # auth: aHkxLXBhc3N3b3Jk           # the same in base64, takes precedence
++    # Bandwidth for Brutal congestion control, required (Mbps or with a unit).
++    # The server may lower it:
++    up: 30 Mbps
++    down: 200 Mbps
++    sni: example.com
++    skip-cert-verify: false
++    # fingerprint: "..."               # SHA-256 of the server's certificate
++    # Password of the xplus obfuscation:
++    # obfs: "obfs-secret"
++    # protocol: udp                    # udp | wechat-video
++    # alpn:
++    #   - hysteria
++    # Port hopping (not with dialer-proxy):
++    # ports: "10000-10010"
++    # hop-interval: 10                 # seconds
++    # QUIC tuning:
++    # recv-window-conn: 16777216       # bytes, of a stream
++    # recv-window: 41943040            # bytes, of the connection
++    # disable-mtu-discovery: false
++    # fast-open: false                 # send before the server has connected
++
+   # ── Hysteria2 ─────────────────────────────────────────────────────────────────
+   - name: hy2-example
+     type: hysteria2
+diff --git a/clash-lib/src/config/internal/proxy.rs b/clash-lib/src/config/internal/proxy.rs
+index b05bd9e..cd20aec 100644
+--- a/clash-lib/src/config/internal/proxy.rs
++++ b/clash-lib/src/config/internal/proxy.rs
+@@ -80,6 +80,8 @@ pub enum OutboundProxyProtocol {
+     #[cfg(feature = "naive")]
+     #[serde(rename = "naive")]
+     Naive(OutboundNaive),
++    #[serde(rename = "hysteria")]
++    Hysteria(OutboundHysteria),
+     #[serde(rename = "hysteria2")]
+     Hysteria2(OutboundHysteria2),
+     #[serde(rename = "ssh")]
+@@ -118,6 +120,7 @@ macro_rules! name_field {
+             OutboundProxyProtocol::Tuic(tuic) => $($borrow)+ tuic.common_opts.name,
+             #[cfg(feature = "naive")]
+             OutboundProxyProtocol::Naive(naive) => $($borrow)+ naive.common_opts.name,
++            OutboundProxyProtocol::Hysteria(hysteria) => $($borrow)+ hysteria.common_opts.name,
+             OutboundProxyProtocol::Hysteria2(hysteria2) => $($borrow)+ hysteria2.name,
+             #[cfg(feature = "ssh")]
+             OutboundProxyProtocol::Ssh(ssh) => $($borrow)+ ssh.common_opts.name,
+@@ -290,6 +293,7 @@ impl Display for OutboundProxyProtocol {
+             OutboundProxyProtocol::Tuic(_) => write!(f, "Tuic"),
+             #[cfg(feature = "naive")]
+             OutboundProxyProtocol::Naive(_) => write!(f, "Naive"),
++            OutboundProxyProtocol::Hysteria(_) => write!(f, "Hysteria"),
+             OutboundProxyProtocol::Hysteria2(_) => write!(f, "Hysteria2"),
+             #[cfg(feature = "ssh")]
+             OutboundProxyProtocol::Ssh(_) => write!(f, "Ssh"),
+@@ -739,6 +743,58 @@ pub struct Totp {
+     pub algorithm: totp_rs::Algorithm,
+ }
+ 
++/// Hysteria version 1.
++#[derive(serde::Serialize, serde::Deserialize, Debug)]
++#[serde(rename_all = "kebab-case")]
++pub struct OutboundHysteria {
++    #[serde(flatten)]
++    pub common_opts: CommonConfigOptions,
++    /// port hopping
++    #[serde(default, deserialize_with = "utils::deserialize_text")]
++    pub ports: Option<String>,
++    /// port hopping interval in seconds (defaults to 10s)
++    #[serde(alias = "hop_interval")]
++    pub hop_interval: Option<u64>,
++    /// `udp` (default) or `wechat-video`
++    pub protocol: Option<String>,
++    /// password of the xplus obfuscation, off if not set
++    #[serde(default, deserialize_with = "utils::deserialize_text")]
++    pub obfs: Option<String>,
++    /// login in base64, used instead of `auth-str` if both are set
++    #[serde(default, deserialize_with = "utils::deserialize_text")]
++    pub auth: Option<String>,
++    #[serde(
++        default,
++        alias = "auth_str",
++        deserialize_with = "utils::deserialize_text"
++    )]
++    pub auth_str: Option<String>,
++    /// Mbps, or a rate with a unit such as `50 Mbps`. The server may lower it.
++    pub up: utils::Bandwidth,
++    /// Same format as `up`
++    pub down: utils::Bandwidth,
++    pub alpn: Option<Vec<String>>,
++    pub sni: Option<String>,
++    #[serde(default)]
++    pub skip_cert_verify: bool,
++    /// SHA-256 of the server's certificate in hex. It may be self-signed then.
++    pub fingerprint: Option<String>,
++    pub ca: Option<String>,
++    #[serde(alias = "ca_str")]
++    pub ca_str: Option<String>,
++    /// receive window of a stream in bytes
++    #[serde(alias = "recv_window_conn")]
++    pub recv_window_conn: Option<u64>,
++    /// receive window of the connection in bytes
++    #[serde(alias = "recv_window")]
++    pub recv_window: Option<u64>,
++    #[serde(default, alias = "disable_mtu_discovery")]
++    pub disable_mtu_discovery: bool,
++    /// send data without waiting for the server to reach the destination
++    #[serde(default, alias = "fast_open")]
++    pub fast_open: bool,
++}
++
+ #[derive(Clone, serde::Serialize, serde::Deserialize, Debug, Default)]
+ #[serde(rename_all = "kebab-case")]
+ pub struct OutboundHysteria2 {
+diff --git a/clash-lib/src/config/safe_paths.rs b/clash-lib/src/config/safe_paths.rs
+index 347b509..b89965f 100644
+--- a/clash-lib/src/config/safe_paths.rs
++++ b/clash-lib/src/config/safe_paths.rs
+@@ -267,6 +267,7 @@ impl SafePaths {
+             Proxy::Anytls(p) => (&mut p.tls_cert, &mut p.tls_key),
+             Proxy::Vmess(p) => (&mut p.tls_cert, &mut p.tls_key),
+             Proxy::Vless(p) => (&mut p.tls_cert, &mut p.tls_key),
++            Proxy::Hysteria(p) => return self.optional(&mut p.ca),
+             Proxy::Hysteria2(p) => {
+                 self.optional(&mut p.ca)?;
+                 (&mut p.tls_cert, &mut p.tls_key)
+diff --git a/clash-lib/src/proxy/converters/hysteria.rs b/clash-lib/src/proxy/converters/hysteria.rs
+new file mode 100644
+index 0000000..5da27e0
+--- /dev/null
++++ b/clash-lib/src/proxy/converters/hysteria.rs
+@@ -0,0 +1,242 @@
++use std::time::Duration;
++
++use base64::{Engine, engine::general_purpose::STANDARD};
++use quinn::VarInt;
++
++use crate::{
++    Error,
++    config::{internal::proxy::OutboundHysteria, utils::warn},
++    proxy::{
++        HandlerCommonOptions,
++        converters::hysteria2::PortGenerator,
++        hysteria::{Handler, HandlerOptions, Protocol},
++    },
++    session::SocksAddr,
++};
++
++// The defaults of the reference client.
++const ALPN: &str = "hysteria";
++const HOP_INTERVAL: u64 = 10;
++const STREAM_RECEIVE_WINDOW: u64 = 16 * 1024 * 1024;
++const RECEIVE_WINDOW: u64 = 40 * 1024 * 1024;
++
++/// The smallest receive window the reference client accepts.
++const MIN_RECEIVE_WINDOW: u64 = 64 * 1024;
++
++impl TryFrom<OutboundHysteria> for Handler {
++    type Error = Error;
++
++    fn try_from(value: OutboundHysteria) -> Result<Self, Self::Error> {
++        Ok(Self::new(value.try_into()?)?)
++    }
++}
++
++impl TryFrom<OutboundHysteria> for HandlerOptions {
++    type Error = Error;
++
++    fn try_from(value: OutboundHysteria) -> Result<Self, Self::Error> {
++        let common = value.common_opts;
++        let invalid = |reason: String| {
++            Error::InvalidConfig(format!("hysteria {}: {reason}", common.name))
++        };
++
++        for (option, set) in [
++            ("ca", value.ca.is_some()),
++            ("ca-str", value.ca_str.is_some()),
++        ] {
++            if set {
++                warn(&format!(
++                    "hysteria {}: `{option}` is not supported",
++                    common.name
++                ));
++            }
++        }
++
++        let protocol = match value.protocol.as_deref() {
++            None | Some("" | "udp") => Protocol::Udp,
++            Some("wechat" | "wechat-video") => Protocol::WeChatVideo,
++            Some(other) => {
++                return Err(invalid(format!(
++                    "protocol `{other}` is not supported, use `udp` or \
++                     `wechat-video`"
++                )));
++            }
++        };
++
++        // The login itself stays out of the error.
++        let auth = match value.auth.filter(|auth| !auth.is_empty()) {
++            Some(auth) => STANDARD
++                .decode(auth)
++                .map_err(|_| invalid("`auth` is not valid base64".to_owned()))?,
++            None => value.auth_str.unwrap_or_default().into_bytes(),
++        };
++
++        if value.up.0 == 0 || value.down.0 == 0 {
++            return Err(invalid("`up` and `down` must not be 0".to_owned()));
++        }
++
++        let ports = match value.ports.filter(|ports| !ports.is_empty()) {
++            // Not every proxy can send one datagram session to several ports.
++            Some(_) if common.connect_via.is_some() => {
++                return Err(invalid(
++                    "`ports` does not work with `dialer-proxy`".to_owned(),
++                ));
++            }
++            Some(ports) => Some(
++                PortGenerator::new(common.port)
++                    .parse_ports_str(&ports)
++                    .map_err(|e| invalid(format!("invalid ports `{ports}`: {e}")))?,
++            ),
++            None => None,
++        };
++
++        let window = |option: &str, bytes: Option<u64>, default: u64| {
++            let bytes = bytes.filter(|bytes| *bytes != 0).unwrap_or(default);
++            VarInt::from_u64(bytes)
++                .ok()
++                .filter(|_| bytes >= MIN_RECEIVE_WINDOW)
++                .ok_or_else(|| invalid(format!("invalid `{option}`: {bytes}")))
++        };
++        let stream_receive_window = window(
++            "recv-window-conn",
++            value.recv_window_conn,
++            STREAM_RECEIVE_WINDOW,
++        )?;
++        let receive_window =
++            window("recv-window", value.recv_window, RECEIVE_WINDOW)?;
++
++        let addr = SocksAddr::try_from((common.server, common.port))?;
++        Ok(Self {
++            sni: value
++                .sni
++                .filter(|sni| !sni.is_empty())
++                .unwrap_or_else(|| addr.host()),
++            name: common.name,
++            common_opts: HandlerCommonOptions {
++                connector: common.connect_via,
++            },
++            addr,
++            ports,
++            hop_interval: Duration::from_secs(
++                value
++                    .hop_interval
++                    .filter(|seconds| *seconds != 0)
++                    .unwrap_or(HOP_INTERVAL),
++            ),
++            protocol,
++            obfs: value.obfs.filter(|obfs| !obfs.is_empty()),
++            auth,
++            up: value.up.0,
++            down: value.down.0,
++            alpn: value
++                .alpn
++                .filter(|alpn| !alpn.is_empty())
++                .unwrap_or_else(|| vec![ALPN.to_owned()]),
++            skip_cert_verify: value.skip_cert_verify,
++            fingerprint: value.fingerprint,
++            stream_receive_window,
++            receive_window,
++            disable_mtu_discovery: value.disable_mtu_discovery,
++            fast_open: value.fast_open,
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn load(options: &str) -> anyhow::Result<HandlerOptions> {
++        let config: OutboundHysteria = serde_yaml::from_str(&format!(
++            "{{name: hy, server: hy.test, port: 443, up: 30 Mbps, down: 200, \
++             {options}}}"
++        ))?;
++        Ok(config.try_into()?)
++    }
++
++    #[test]
++    fn defaults_match_the_reference_client() -> anyhow::Result<()> {
++        let opts = load("")?;
++        assert_eq!(opts.addr, SocksAddr::Domain("hy.test".into(), 443));
++        assert_eq!((opts.up, opts.down), (3_750_000, 25_000_000));
++        assert_eq!(
++            (&opts.sni[..], &opts.alpn[..]),
++            ("hy.test", &[ALPN.into()][..])
++        );
++        assert_eq!(
++            opts.stream_receive_window.into_inner(),
++            STREAM_RECEIVE_WINDOW
++        );
++        assert_eq!(opts.receive_window.into_inner(), RECEIVE_WINDOW);
++        assert_eq!(opts.protocol, Protocol::Udp);
++        assert!(!opts.skip_cert_verify && !opts.fast_open);
++        assert!(opts.ports.is_none() && opts.obfs.is_none());
++        Ok(())
++    }
++
++    #[test]
++    fn options_reach_the_handler() -> anyhow::Result<()> {
++        let opts = load(
++            "auth-str: 123, obfs: 456, protocol: wechat-video, ports: 1000-1002, \
++             hop-interval: 5, sni: other.test, alpn: [h3], skip-cert-verify: true, \
++             recv-window-conn: 65536, recv-window: 131072, fast-open: true, \
++             disable-mtu-discovery: true",
++        )?;
++        assert_eq!(opts.auth, b"123");
++        assert_eq!(opts.obfs.as_deref(), Some("456"));
++        assert_eq!(opts.protocol, Protocol::WeChatVideo);
++        let ports = opts.ports.as_ref().map(PortGenerator::all_ports);
++        assert_eq!(ports, Some(vec![443, 1000, 1001, 1002]));
++        assert_eq!(opts.hop_interval, Duration::from_secs(5));
++        assert_eq!((&opts.sni[..], &opts.alpn[0][..]), ("other.test", "h3"));
++        assert_eq!(opts.stream_receive_window.into_inner(), 65536);
++        assert_eq!(opts.receive_window.into_inner(), 131072);
++        assert!(opts.skip_cert_verify && opts.fast_open);
++        assert!(opts.disable_mtu_discovery);
++
++        let opts = load("auth: AAEC/w==, auth_str: ignored, fast_open: true")?;
++        assert_eq!(opts.auth, [0, 1, 2, 0xff]);
++        assert!(opts.fast_open);
++
++        let dialer = load("dialer-proxy: hop")?.common_opts.connector;
++        assert_eq!(dialer.as_deref(), Some("hop"));
++        Ok(())
++    }
++
++    #[test]
++    fn unusable_options_are_errors() {
++        for (options, reason) in [
++            ("protocol: faketcp", "protocol `faketcp` is not supported"),
++            ("auth: '*secret*'", "`auth` is not valid base64"),
++            ("ports: 1-x", "invalid ports `1-x`"),
++            ("ports: 1-2, dialer-proxy: hop", "`dialer-proxy`"),
++            ("recv-window: 65535", "invalid `recv-window`"),
++            (
++                "recv-window-conn: 4611686018427387904",
++                "`recv-window-conn`",
++            ),
++        ] {
++            let error = load(options).err().map(|e| e.to_string());
++            let error = error.unwrap_or_default();
++            assert!(error.contains(reason), "{options}: {error}");
++            assert!(!error.contains("secret"), "{error}");
++        }
++    }
++
++    #[test]
++    fn rates_are_required() -> anyhow::Result<()> {
++        for (rates, valid) in [
++            ("up: 1, down: 1", true),
++            ("up: 0, down: 1", false),
++            ("up: 1", false),
++        ] {
++            let config = serde_yaml::from_str::<OutboundHysteria>(&format!(
++                "{{name: hy, server: hy.test, port: 443, {rates}}}"
++            ));
++            let loaded =
++                config.is_ok_and(|config| HandlerOptions::try_from(config).is_ok());
++            assert_eq!(loaded, valid, "{rates}");
++        }
++        Ok(())
++    }
++}
+diff --git a/clash-lib/src/proxy/converters/mod.rs b/clash-lib/src/proxy/converters/mod.rs
+index e7a2816..815d402 100644
+--- a/clash-lib/src/proxy/converters/mod.rs
++++ b/clash-lib/src/proxy/converters/mod.rs
+@@ -1,4 +1,5 @@
+ pub mod anytls;
++pub mod hysteria;
+ pub mod hysteria2;
+ #[cfg(feature = "naive")]
+ pub mod naive;
+@@ -57,6 +58,7 @@ impl OutboundProxyProtocol {
+             Self::Trojan(c) => Arc::new(super::trojan::Handler::try_from(c)?),
+             Self::Vmess(c) => Arc::new(super::vmess::Handler::try_from(c)?),
+             Self::Vless(c) => Arc::new(super::vless::Handler::try_from(c)?),
++            Self::Hysteria(c) => Arc::new(super::hysteria::Handler::try_from(c)?),
+             Self::Hysteria2(c) => Arc::new(super::hysteria2::Handler::try_from(c)?),
+             #[cfg(feature = "wireguard")]
+             Self::Wireguard(c) => Arc::new(super::wg::Handler::try_from(c)?),
+diff --git a/clash-lib/src/proxy/hysteria/codec.rs b/clash-lib/src/proxy/hysteria/codec.rs
+new file mode 100644
+index 0000000..d46f4fb
+--- /dev/null
++++ b/clash-lib/src/proxy/hysteria/codec.rs
+@@ -0,0 +1,173 @@
++//! The messages on Hysteria 1 streams. Numbers are big-endian, and text is
++//! preceded by its length in 2 bytes.
++
++use bytes::{BufMut, Bytes, BytesMut};
++use std::io;
++use tokio::io::{AsyncRead, AsyncReadExt};
++
++use crate::{proxy::ProxyError, session::SocksAddr};
++
++const PROTOCOL_VERSION: u8 = 3;
++
++/// The first message of a connection, on its own stream. The rates are in bytes
++/// per second.
++///
++/// ```text
++/// [uint8]  Protocol version
++/// [uint64] Send rate
++/// [uint64] Receive rate
++/// [uint16] Auth length
++/// [bytes]  Auth
++/// ```
++pub fn client_hello(send: u64, receive: u64, auth: &[u8]) -> io::Result<Bytes> {
++    let auth_len = u16::try_from(auth.len())
++        .map_err(|_| ProxyError::InvalidConfig("hysteria auth too long".into()))?;
++    let mut buf = BytesMut::with_capacity(1 + 8 + 8 + 2 + auth.len());
++    buf.put_u8(PROTOCOL_VERSION);
++    buf.put_u64(send);
++    buf.put_u64(receive);
++    buf.put_u16(auth_len);
++    buf.put_slice(auth);
++    Ok(buf.freeze())
++}
++
++/// Reads the answer to [`client_hello`] and returns how many bytes per second
++/// the server wants to receive.
++///
++/// ```text
++/// [bool]   Accepted
++/// [uint64] Send rate
++/// [uint64] Receive rate
++/// [uint16] Message length
++/// [bytes]  Message
++/// ```
++pub async fn read_server_hello<R>(server: &mut R) -> io::Result<u64>
++where
++    R: AsyncRead + Unpin,
++{
++    let accepted = server.read_u8().await? != 0;
++    let _send = server.read_u64().await?;
++    let receive = server.read_u64().await?;
++    let message = read_message(server).await?;
++    if !accepted {
++        return Err(ProxyError::AuthenticationFailed(format!(
++            "hysteria server answered {message:?}"
++        ))
++        .into());
++    }
++    Ok(receive)
++}
++
++/// The first message of a stream: a TCP destination, or `None` for a UDP
++/// session.
++///
++/// ```text
++/// [bool]   UDP
++/// [uint16] Host length
++/// [bytes]  Host, an IPv6 address without brackets
++/// [uint16] Port
++/// ```
++pub fn client_request(destination: Option<&SocksAddr>) -> io::Result<Bytes> {
++    let (host, port) =
++        destination.map_or_else(Default::default, |addr| (addr.host(), addr.port()));
++    let host_len = u16::try_from(host.len())
++        .map_err(|_| ProxyError::Protocol("host name too long".into()))?;
++    let mut buf = BytesMut::with_capacity(1 + 2 + host.len() + 2);
++    buf.put_u8(destination.is_none().into());
++    buf.put_u16(host_len);
++    buf.put_slice(host.as_bytes());
++    buf.put_u16(port);
++    Ok(buf.freeze())
++}
++
++/// Reads the answer to [`client_request`] and returns the UDP session ID, which
++/// means nothing for TCP.
++///
++/// ```text
++/// [bool]   Accepted
++/// [uint32] UDP session ID
++/// [uint16] Message length
++/// [bytes]  Message
++/// ```
++pub async fn read_server_response<R>(server: &mut R) -> io::Result<u32>
++where
++    R: AsyncRead + Unpin,
++{
++    let accepted = server.read_u8().await? != 0;
++    let session_id = server.read_u32().await?;
++    let message = read_message(server).await?;
++    if !accepted {
++        return Err(ProxyError::Protocol(format!(
++            "hysteria server refused the stream: {message:?}"
++        ))
++        .into());
++    }
++    Ok(session_id)
++}
++
++async fn read_message<R>(server: &mut R) -> io::Result<String>
++where
++    R: AsyncRead + Unpin,
++{
++    let len = server.read_u16().await?;
++    let mut message = vec![0; len.into()];
++    server.read_exact(&mut message).await?;
++    Ok(String::from_utf8_lossy(&message).into_owned())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::common::errors::FailureReason;
++
++    #[test]
++    fn messages_have_the_wire_layout() -> anyhow::Result<()> {
++        assert_eq!(
++            client_hello(0x0102, 0x03, b"pw")?.as_ref(),
++            b"\x03\0\0\0\0\0\0\x01\x02\0\0\0\0\0\0\0\x03\0\x02pw"
++        );
++        assert!(client_hello(1, 1, &vec![0; 1 << 16]).is_err());
++
++        let request = |host: &str, port| {
++            let addr = SocksAddr::try_from((host.to_owned(), port))?;
++            client_request(Some(&addr))
++        };
++        assert_eq!(request("a.test", 443)?.as_ref(), b"\0\0\x06a.test\x01\xbb");
++        assert_eq!(request("::1", 80)?.as_ref(), b"\0\0\x03::1\0\x50");
++        assert_eq!(client_request(None)?.as_ref(), b"\x01\0\0\0\0");
++        Ok(())
++    }
++
++    #[tokio::test]
++    async fn refusals_carry_the_servers_message() -> anyhow::Result<()> {
++        let mut hello: &[u8] = b"\x01\0\0\0\0\0\0\0\x07\0\0\0\0\0\0\0\x09\0\x02hi+";
++        assert_eq!(read_server_hello(&mut hello).await?, 9);
++        assert_eq!(hello, b"+", "what follows belongs to the stream");
++
++        let refused = [&[0; 17][..], b"\0\x0ewrong password"].concat();
++        let err = read_server_hello(&mut &refused[..]).await.err();
++        let err = err.ok_or_else(|| anyhow::anyhow!("accepted"))?;
++        assert_eq!(FailureReason::of(&err), FailureReason::AuthenticationFailed);
++        assert!(err.to_string().contains("wrong password"), "{err}");
++
++        let mut response: &[u8] = b"\x01\0\0\0\x05\0\0+";
++        assert_eq!(read_server_response(&mut response).await?, 5);
++        assert_eq!(response, b"+");
++
++        let err = read_server_response(&mut &b"\0\0\0\0\0\0\x02no"[..]).await;
++        assert!(err.is_err_and(|e| e.to_string().contains("no")));
++        Ok(())
++    }
++
++    #[tokio::test]
++    async fn cut_messages_are_errors() {
++        let hello = b"\x01\0\0\0\0\0\0\0\x07\0\0\0\0\0\0\0\x09\0\x02hi";
++        for cut in 0..hello.len() {
++            assert!(read_server_hello(&mut &hello[..cut]).await.is_err());
++        }
++        let response = b"\x01\0\0\0\x05\xff\xffhi";
++        for cut in 0..=response.len() {
++            assert!(read_server_response(&mut &response[..cut]).await.is_err());
++        }
++    }
++}
+diff --git a/clash-lib/src/proxy/hysteria/datagram_limit.rs b/clash-lib/src/proxy/hysteria/datagram_limit.rs
+new file mode 100644
+index 0000000..3609272
+--- /dev/null
++++ b/clash-lib/src/proxy/hysteria/datagram_limit.rs
+@@ -0,0 +1,76 @@
++//! The size of UDP packets that the server is asked for.
++
++use std::sync::Arc;
++
++use bytes::{BufMut, BytesMut};
++use quinn::{ConnectError, VarInt, crypto};
++use quinn_proto::{Side, coding::Codec, transport_parameters::TransportParameters};
++
++/// Announces the datagram size of the reference client, as quinn can only
++/// announce the size of its whole receive buffer.
++///
++/// The server only splits UDP packets over the announced size. One that is
++/// below but does not fit a QUIC packet blocks its queue for good.
++pub struct DatagramLimit(pub Arc<dyn crypto::ClientConfig>);
++
++const MAX_DATAGRAM_FRAME_SIZE: VarInt = VarInt::from_u32(0x20);
++const LIMIT: VarInt = VarInt::from_u32(1200);
++
++impl crypto::ClientConfig for DatagramLimit {
++    fn start_session(
++        self: Arc<Self>,
++        version: u32,
++        server_name: &str,
++        params: &TransportParameters,
++    ) -> Result<Box<dyn crypto::Session>, ConnectError> {
++        // `None` only if quinn could not read what it wrote.
++        let params = limited(params).unwrap_or(*params);
++        self.0.clone().start_session(version, server_name, &params)
++    }
++}
++
++fn limited(params: &TransportParameters) -> Option<TransportParameters> {
++    let mut encoded = BytesMut::new();
++    params.write(&mut encoded);
++    let mut limited = BytesMut::new();
++    while !encoded.is_empty() {
++        let id = VarInt::decode(&mut encoded).ok()?;
++        let len = VarInt::decode(&mut encoded).ok()?;
++        let value_len = usize::try_from(len.into_inner()).ok()?;
++        if encoded.len() < value_len {
++            return None;
++        }
++        let value = encoded.split_to(value_len);
++        if id != MAX_DATAGRAM_FRAME_SIZE {
++            id.encode(&mut limited);
++            len.encode(&mut limited);
++            limited.put(value);
++        }
++    }
++    MAX_DATAGRAM_FRAME_SIZE.encode(&mut limited);
++    let mut value = BytesMut::new();
++    LIMIT.encode(&mut value);
++    VarInt::from_u32(value.len() as u32).encode(&mut limited);
++    limited.put(value);
++    TransportParameters::read(Side::Server, &mut limited).ok()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use anyhow::Context as _;
++
++    #[test]
++    fn only_the_datagram_size_changes() -> anyhow::Result<()> {
++        // An idle timeout of 20 s, then the datagram size.
++        let read = |mut bytes: &[u8]| {
++            TransportParameters::read(Side::Server, &mut bytes)
++                .map_err(|e| anyhow::anyhow!("{e:?}"))
++        };
++        let announced = read(b"\x01\x04\x80\0\x4e\x20\x20\x04\x80\0\xff\xff")?;
++        let expected = read(b"\x01\x04\x80\0\x4e\x20\x20\x02\x44\xb0")?;
++        assert_ne!(announced, expected);
++        assert_eq!(limited(&announced).context("unreadable")?, expected);
++        Ok(())
++    }
++}
+diff --git a/clash-lib/src/proxy/hysteria/dialer.rs b/clash-lib/src/proxy/hysteria/dialer.rs
+new file mode 100644
+index 0000000..6419362
+--- /dev/null
++++ b/clash-lib/src/proxy/hysteria/dialer.rs
+@@ -0,0 +1,219 @@
++//! A QUIC socket whose packets go through another proxy, the `dialer-proxy`.
++
++use std::{
++    fmt,
++    io::{self, IoSliceMut},
++    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
++    pin::Pin,
++    sync::{Arc, Mutex},
++    task::{Context, Poll, ready},
++};
++
++use futures::{SinkExt, StreamExt, stream::SplitStream};
++use quinn::{
++    AsyncUdpSocket, UdpPoller,
++    udp::{RecvMeta, Transmit},
++};
++use tokio::sync::mpsc::{self, error::TrySendError};
++use tokio_util::sync::PollSender;
++
++use crate::{
++    proxy::{
++        AnyDatagram,
++        datagram::{UdpPacket, is_sink_closed},
++    },
++    session::SocksAddr,
++};
++
++/// Packets waiting for the proxy.
++const QUEUE_DEPTH: usize = 64;
++
++pub struct DialedSocket {
++    server: SocketAddr,
++    outgoing: mpsc::Sender<UdpPacket>,
++    incoming: Mutex<SplitStream<AnyDatagram>>,
++}
++
++impl DialedSocket {
++    /// `datagram` reaches the server, whose resolved address is `server`.
++    pub fn new(datagram: AnyDatagram, server: SocketAddr) -> Self {
++        let (mut sink, incoming) = datagram.split();
++        let (outgoing, mut queue) = mpsc::channel::<UdpPacket>(QUEUE_DEPTH);
++        tokio::spawn(async move {
++            while let Some(packet) = queue.recv().await {
++                if let Err(e) = sink.send(packet).await {
++                    tracing::debug!("hysteria packet lost in the dialer: {e}");
++                    if is_sink_closed(&e) {
++                        break;
++                    }
++                }
++            }
++        });
++        Self {
++            server,
++            outgoing,
++            incoming: Mutex::new(incoming),
++        }
++    }
++}
++
++fn dialer_closed() -> io::Error {
++    io::Error::new(io::ErrorKind::BrokenPipe, "the dialer-proxy closed")
++}
++
++impl fmt::Debug for DialedSocket {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.debug_struct("DialedSocket")
++            .field("server", &self.server)
++            .finish_non_exhaustive()
++    }
++}
++
++#[derive(Debug)]
++struct DialedPoller(PollSender<UdpPacket>);
++
++impl UdpPoller for DialedPoller {
++    fn poll_writable(
++        mut self: Pin<&mut Self>,
++        cx: &mut Context,
++    ) -> Poll<io::Result<()>> {
++        let room = ready!(self.0.poll_reserve(cx));
++        // `try_send` takes a place of its own.
++        self.0.abort_send();
++        Poll::Ready(room.map_err(|_| dialer_closed()))
++    }
++}
++
++impl AsyncUdpSocket for DialedSocket {
++    fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
++        Box::pin(DialedPoller(PollSender::new(self.outgoing.clone())))
++    }
++
++    fn try_send(&self, transmit: &Transmit) -> io::Result<()> {
++        let packet = UdpPacket::new(
++            transmit.contents.to_vec(),
++            SocksAddr::any_ipv4(),
++            transmit.destination.into(),
++        );
++        self.outgoing.try_send(packet).map_err(|e| match e {
++            TrySendError::Full(_) => io::ErrorKind::WouldBlock.into(),
++            TrySendError::Closed(_) => dialer_closed(),
++        })
++    }
++
++    fn poll_recv(
++        &self,
++        cx: &mut Context,
++        bufs: &mut [IoSliceMut<'_>],
++        meta: &mut [RecvMeta],
++    ) -> Poll<io::Result<usize>> {
++        let (Some(buf), Some(meta)) = (bufs.first_mut(), meta.first_mut()) else {
++            return Poll::Ready(Ok(0));
++        };
++        let mut incoming = self.incoming.lock().unwrap_or_else(|e| e.into_inner());
++        loop {
++            let Some(packet) = ready!(incoming.poll_next_unpin(cx)) else {
++                return Poll::Ready(Err(dialer_closed()));
++            };
++            let len = packet.data.len();
++            // Longer than any packet QUIC allows here.
++            let Some(target) = buf.get_mut(..len) else {
++                continue;
++            };
++            target.copy_from_slice(&packet.data);
++            // Some proxies answer with a name or another address.
++            *meta = RecvMeta {
++                addr: self.server,
++                len,
++                stride: len,
++                ecn: None,
++                dst_ip: None,
++            };
++            return Poll::Ready(Ok(1));
++        }
++    }
++
++    /// Only its family matters: quinn refuses servers of another one.
++    fn local_addr(&self) -> io::Result<SocketAddr> {
++        Ok(match self.server {
++            SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
++            SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::proxy::datagram::ChannelDatagram;
++    use anyhow::Context as _;
++    use std::future::poll_fn;
++
++    #[tokio::test]
++    async fn packets_cross_the_dialer() -> anyhow::Result<()> {
++        let server = SocketAddr::from(([192, 0, 2, 1], 443));
++        let (to_dialer, mut sent) = mpsc::channel(1);
++        let (from_dialer, received) = mpsc::channel(4);
++        let socket = Arc::new(DialedSocket::new(
++            Box::new(ChannelDatagram::new(to_dialer, received)),
++            server,
++        ));
++
++        let mut poller = socket.clone().create_io_poller();
++        let transmit = Transmit {
++            destination: server,
++            ecn: None,
++            contents: b"ping",
++            segment_size: None,
++            src_ip: None,
++        };
++        // More than the queues hold, so it has to wait for room.
++        let packets = QUEUE_DEPTH + 10;
++        let send = async {
++            for _ in 0..packets {
++                loop {
++                    poll_fn(|cx| poller.as_mut().poll_writable(cx)).await?;
++                    match socket.try_send(&transmit) {
++                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
++                        result => break result?,
++                    }
++                }
++            }
++            anyhow::Ok(())
++        };
++        let check = async {
++            for _ in 0..packets {
++                let packet = sent.recv().await.context("closed")?;
++                assert_eq!(packet.data, b"ping");
++                assert_eq!(packet.dst_addr, server.into());
++            }
++            anyhow::Ok(())
++        };
++        tokio::try_join!(send, check)?;
++
++        let mut buf = [0; 8];
++        let mut meta = [RecvMeta::default()];
++        for data in [vec![0; 9], b"pong".to_vec()] {
++            from_dialer
++                .send(UdpPacket::new(
++                    data,
++                    SocksAddr::any_ipv4(),
++                    SocksAddr::any_ipv4(),
++                ))
++                .await?;
++        }
++        let received = poll_fn(|cx| {
++            socket.poll_recv(cx, &mut [IoSliceMut::new(&mut buf)], &mut meta)
++        });
++        assert_eq!(received.await?, 1, "the oversized packet is skipped");
++        assert_eq!((meta[0].addr, meta[0].len), (server, 4));
++        assert_eq!(&buf[..4], b"pong");
++
++        drop(from_dialer);
++        let end = poll_fn(|cx| {
++            socket.poll_recv(cx, &mut [IoSliceMut::new(&mut buf)], &mut meta)
++        });
++        assert!(end.await.is_err(), "a dead dialer ends the connection");
++        Ok(())
++    }
++}
+diff --git a/clash-lib/src/proxy/hysteria/mod.rs b/clash-lib/src/proxy/hysteria/mod.rs
+new file mode 100644
+index 0000000..25868ef
+--- /dev/null
++++ b/clash-lib/src/proxy/hysteria/mod.rs
+@@ -0,0 +1,634 @@
++//! The outbound for Hysteria version 1, ported from the reference client at
++//! <https://github.com/apernet/hysteria/tree/v1.3.5> (MIT licence).
++//!
++//! It shares QUIC, congestion control, port hopping and UDP sessions with
++//! [`hysteria2`](super::hysteria2). What differs is the login, the framing of
++//! streams and UDP packets, and the obfuscation.
++
++mod codec;
++mod datagram_limit;
++mod dialer;
++mod obfs;
++
++use std::{
++    fmt, io,
++    net::SocketAddr,
++    pin::Pin,
++    sync::Arc,
++    task::{Context, Poll, ready},
++    time::Duration,
++};
++
++use async_trait::async_trait;
++use quinn::{
++    AsyncUdpSocket, Connection, ConnectionError, RecvStream, TransportConfig, VarInt,
++};
++use tokio::io::{AsyncRead, ReadBuf};
++
++use self::{
++    datagram_limit::DatagramLimit,
++    dialer::DialedSocket,
++    obfs::{WeChatVideo, XPlus},
++};
++use super::{
++    AnyStream, Connected, ConnectedDatagram, ConnectedStream, ConnectorType,
++    DialWithConnector, HandlerCommonOptions, OutboundHandler, OutboundType,
++    PlainProxyAPIResponse, ProxyError, ProxyInfo,
++    converters::hysteria2::PortGenerator,
++    datagram::ChannelDatagram,
++    hysteria2::{
++        codec::Version,
++        congestion::{Brutal, DynCongestion, DynController},
++        datagram::new_datagram,
++        dial::{QuicDialer, quic_crypto, resolve_server, server_socket},
++        outbound::HysteriaConnection,
++        salamander::ObfsSocket,
++    },
++    transport::handshake_deadline,
++    utils::{DialCache, RemoteConnector},
++};
++use crate::{
++    app::dns::ThreadSafeDNSResolver,
++    common::tls::{DefaultTlsVerifier, build_tls_client_config},
++    impl_default_connector,
++    session::{ProxyName, Session, SocksAddr},
++};
++
++/// What the reference server closes the connection with if it refuses a login.
++const AUTH_ERROR: VarInt = VarInt::from_u32(2);
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Protocol {
++    Udp,
++    WeChatVideo,
++}
++
++#[derive(Clone)]
++pub struct HandlerOptions {
++    pub name: ProxyName,
++    pub common_opts: HandlerCommonOptions,
++    pub addr: SocksAddr,
++    pub ports: Option<PortGenerator>,
++    pub hop_interval: Duration,
++    pub protocol: Protocol,
++    /// The password of the `xplus` obfuscation.
++    pub obfs: Option<String>,
++    pub auth: Vec<u8>,
++    /// Bytes per second.
++    pub up: u64,
++    /// Bytes per second.
++    pub down: u64,
++    pub sni: String,
++    pub alpn: Vec<String>,
++    pub skip_cert_verify: bool,
++    pub fingerprint: Option<String>,
++    pub stream_receive_window: VarInt,
++    pub receive_window: VarInt,
++    pub disable_mtu_discovery: bool,
++    pub fast_open: bool,
++}
++
++/// A connection, and the proxies its `dialer-proxy` goes through.
++#[derive(Clone)]
++struct Server {
++    conn: Arc<HysteriaConnection>,
++    chain: Vec<ProxyName>,
++}
++
++pub struct Handler {
++    opts: HandlerOptions,
++    dialer: QuicDialer,
++    server: DialCache<Server, Arc<io::Error>>,
++    connector: std::sync::OnceLock<Arc<dyn RemoteConnector>>,
++}
++
++impl fmt::Debug for Handler {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.debug_struct("Hysteria")
++            .field("name", &self.opts.name)
++            .finish()
++    }
++}
++
++impl_default_connector!(Handler);
++
++impl Handler {
++    const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(8);
++    /// As in the reference client. A restarted server does not tell its old
++    /// clients, so this is how long they take to notice.
++    const MAX_IDLE_TIMEOUT: Duration = Duration::from_secs(20);
++
++    pub fn new(opts: HandlerOptions) -> io::Result<Self> {
++        let verifier = Arc::new(DefaultTlsVerifier::new(
++            opts.fingerprint.clone(),
++            opts.skip_cert_verify,
++        ));
++        let mut tls = build_tls_client_config(verifier, None, None, None)?;
++        tls.alpn_protocols =
++            opts.alpn.iter().map(|x| x.as_bytes().to_vec()).collect();
++
++        let mut transport = TransportConfig::default();
++        if opts.disable_mtu_discovery {
++            transport.mtu_discovery_config(None);
++        }
++        transport
++            .congestion_controller_factory(Arc::new(DynCongestion))
++            .max_idle_timeout(Some(
++                Self::MAX_IDLE_TIMEOUT
++                    .try_into()
++                    .map_err(io::Error::other)?,
++            ))
++            .keep_alive_interval(Some(Self::KEEP_ALIVE_INTERVAL))
++            .stream_receive_window(opts.stream_receive_window)
++            .receive_window(opts.receive_window)
++            .send_window(20 * 1024 * 1024);
++
++        Ok(Self {
++            dialer: QuicDialer::new(
++                Arc::new(DatagramLimit(quic_crypto(tls)?)),
++                transport,
++            ),
++            opts,
++            server: Default::default(),
++            connector: Default::default(),
++        })
++    }
++
++    async fn server(
++        &self,
++        sess: &Session,
++        resolver: ThreadSafeDNSResolver,
++    ) -> io::Result<Server> {
++        self.server
++            .get_or_dial(
++                sess.iface.as_ref(),
++                |server| server.conn.conn.close_reason().is_none(),
++                |retired| {
++                    let reason = b"outbound interface gone";
++                    retired.conn.conn.close(0u32.into(), reason)
++                },
++                || async {
++                    let dial = self.dial(sess, resolver);
++                    handshake_deadline(dial).await.map_err(Arc::new)
++                },
++            )
++            .await
++            .map_err(|e| io::Error::new(e.kind(), e))
++    }
++
++    async fn dial(
++        &self,
++        sess: &Session,
++        resolver: ThreadSafeDNSResolver,
++    ) -> io::Result<Server> {
++        let addr = resolve_server(&self.opts.addr, &resolver).await?;
++        let (socket, chain) = self.socket(addr, sess, resolver).await?;
++        let conn = self
++            .dialer
++            .connect(self.obfuscate(socket), addr, &self.opts.sni)
++            .await?;
++        self.login(&conn).await?;
++        let conn = HysteriaConnection::new(Arc::new(conn), Version::V1, None, None);
++        Ok(Server { conn, chain })
++    }
++
++    async fn socket(
++        &self,
++        server: SocketAddr,
++        sess: &Session,
++        resolver: ThreadSafeDNSResolver,
++    ) -> io::Result<(Arc<dyn AsyncUdpSocket>, Vec<ProxyName>)> {
++        let Some(dialer) = self.dialer() else {
++            let ports = self.opts.ports.as_ref();
++            let hop_interval = Some(self.opts.hop_interval);
++            let socket = server_socket(server, ports, hop_interval, sess).await?;
++            return Ok((socket, Vec::new()));
++        };
++        let datagram = dialer
++            .connect_datagram(
++                resolver,
++                server.into(),
++                sess.iface.as_ref(),
++                sess.so_mark,
++            )
++            .await?;
++        let socket = DialedSocket::new(datagram.io, server);
++        Ok((Arc::new(socket), datagram.chain))
++    }
++
++    fn obfuscate(&self, socket: Arc<dyn AsyncUdpSocket>) -> Arc<dyn AsyncUdpSocket> {
++        let xplus = self.opts.obfs.clone().map(|key| XPlus::new(key.into()));
++        match (self.opts.protocol, xplus) {
++            (Protocol::WeChatVideo, xplus) => {
++                Arc::new(ObfsSocket::new(socket, WeChatVideo::new(xplus)))
++            }
++            (Protocol::Udp, Some(xplus)) => Arc::new(ObfsSocket::new(socket, xplus)),
++            (Protocol::Udp, None) => socket,
++        }
++    }
++
++    /// Logs in, and sends at the rate the server grants from then on.
++    async fn login(&self, conn: &Connection) -> io::Result<()> {
++        let (mut tx, mut rx) = conn.open_bi().await?;
++        let hello =
++            codec::client_hello(self.opts.up, self.opts.down, &self.opts.auth)?;
++        tx.write_all(&hello).await?;
++        // The server may close the connection before its answer arrives.
++        let granted =
++            codec::read_server_hello(&mut rx).await.map_err(|e| {
++                match conn.close_reason() {
++                    Some(ConnectionError::ApplicationClosed(close))
++                        if close.error_code == AUTH_ERROR =>
++                    {
++                        ProxyError::AuthenticationFailed(
++                            "hysteria server refused the login".into(),
++                        )
++                        .into()
++                    }
++                    _ => e,
++                }
++            })?;
++        let rate = granted.min(self.opts.up);
++        let congestion = conn.congestion_state().into_any();
++        if let Ok(congestion) = congestion.downcast::<DynController>() {
++            congestion.set_controller(Box::new(Brutal::new(rate)));
++        }
++        tracing::info!("hysteria {}: sending at {rate} B/s", self.opts.name);
++        Ok(())
++    }
++
++    async fn open_stream(
++        &self,
++        server: Arc<HysteriaConnection>,
++        destination: &SocksAddr,
++    ) -> io::Result<AnyStream> {
++        let (mut tx, mut rx) = server.conn.open_bi().await?;
++        let request = codec::client_request(Some(destination))?;
++        tx.write_all(&request).await?;
++        let acknowledged = tx.stopped();
++        let answered = async move {
++            codec::read_server_response(&mut rx).await?;
++            Ok(rx)
++        };
++        let stream: AnyStream = if self.opts.fast_open {
++            let rx = FastOpen::Waiting(Box::pin(answered));
++            Box::new(tokio::io::join(rx, tx))
++        } else {
++            Box::new(tokio::io::join(answered.await?, tx))
++        };
++        Ok(server.keep_open_for(stream, acknowledged))
++    }
++}
++
++/// A UDP session lives as long as the stream that opened it.
++async fn open_datagram(
++    server: Arc<HysteriaConnection>,
++    destination: SocksAddr,
++) -> io::Result<ChannelDatagram> {
++    let (mut tx, mut rx) = server.conn.open_bi().await?;
++    tx.write_all(&codec::client_request(None)?).await?;
++    let session_id = codec::read_server_response(&mut rx).await?;
++    let ended = async move {
++        let _tx = tx;
++        while let Ok(Some(_)) = rx.read(&mut [0; 64]).await {}
++    };
++    Ok(new_datagram(session_id, server, destination, ended).await)
++}
++
++/// Checks the server's answer on the first read, so that the client can send
++/// without waiting for it.
++enum FastOpen {
++    Waiting(Pin<Box<dyn Future<Output = io::Result<RecvStream>> + Send + Sync>>),
++    Open(RecvStream),
++    Refused,
++}
++
++impl AsyncRead for FastOpen {
++    fn poll_read(
++        mut self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        buf: &mut ReadBuf<'_>,
++    ) -> Poll<io::Result<()>> {
++        loop {
++            match &mut *self {
++                Self::Waiting(answered) => {
++                    match ready!(answered.as_mut().poll(cx)) {
++                        Ok(stream) => *self = Self::Open(stream),
++                        Err(e) => {
++                            *self = Self::Refused;
++                            return Poll::Ready(Err(e));
++                        }
++                    }
++                }
++                Self::Open(stream) => {
++                    return AsyncRead::poll_read(Pin::new(stream), cx, buf);
++                }
++                Self::Refused => return Poll::Ready(Ok(())),
++            }
++        }
++    }
++}
++
++#[async_trait]
++impl OutboundHandler for Handler {
++    fn identity(&self) -> &ProxyName {
++        &self.opts.name
++    }
++
++    fn server_name(&self) -> Option<&str> {
++        self.opts.addr.domain()
++    }
++
++    fn proto(&self) -> OutboundType {
++        OutboundType::Hysteria
++    }
++
++    async fn support_udp(&self) -> bool {
++        true
++    }
++
++    async fn support_connector(&self) -> ConnectorType {
++        ConnectorType::None
++    }
++
++    async fn connect_stream(
++        &self,
++        sess: &Session,
++        resolver: ThreadSafeDNSResolver,
++    ) -> io::Result<ConnectedStream> {
++        let Server { conn, chain } = self.server(sess, resolver).await?;
++        let stream = self.open_stream(conn, &sess.destination).await?;
++        Ok(Connected::via(stream, self, chain))
++    }
++
++    async fn connect_datagram(
++        &self,
++        sess: &Session,
++        resolver: ThreadSafeDNSResolver,
++    ) -> io::Result<ConnectedDatagram> {
++        let Server { conn, chain } = self.server(sess, resolver).await?;
++        let datagram = open_datagram(conn, sess.destination.clone()).await?;
++        Ok(Connected::via(Box::new(datagram), self, chain))
++    }
++
++    fn try_as_plain_handler(&self) -> Option<&dyn PlainProxyAPIResponse> {
++        Some(self as _)
++    }
++}
++
++impl PlainProxyAPIResponse for Handler {
++    fn info(&self) -> ProxyInfo {
++        ProxyInfo {
++            server: Some(self.opts.addr.host()),
++            port: Some(self.opts.addr.port()),
++            sni: Some(self.opts.sni.clone()),
++            skip_cert_verify: self.opts.skip_cert_verify.then_some(true),
++            obfs: self.opts.obfs.as_ref().map(|_| "xplus"),
++            alpn: self.opts.alpn.clone(),
++            ..Default::default()
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use anyhow::{Context as _, anyhow, ensure};
++    use bytes::Bytes;
++    use futures::{SinkExt, StreamExt};
++    use quinn::{Endpoint, SendStream};
++    use tokio::{
++        io::{AsyncReadExt, AsyncWriteExt},
++        time::timeout,
++    };
++
++    use super::*;
++    use crate::{
++        app::dns::MockClashResolver,
++        common::errors::FailureReason,
++        config::internal::proxy::OutboundHysteria,
++        proxy::{
++            datagram::UdpPacket,
++            hysteria2::{
++                codec::{Defragger, Fragments, HysUdpPacket},
++                inbound::build_quic_server_config,
++            },
++        },
++    };
++
++    const DEADLINE: Duration = Duration::from_secs(10);
++
++    /// A server endpoint, and an outbound that dials it with these options.
++    fn server_and_handler(options: &str) -> anyhow::Result<(Endpoint, Handler)> {
++        crate::setup_default_crypto_provider();
++        let server = Endpoint::server(
++            build_quic_server_config(None, None)?,
++            "127.0.0.1:0".parse()?,
++        )?;
++        let config: OutboundHysteria = serde_yaml::from_str(&format!(
++            "{{name: hy, server: 127.0.0.1, port: {}, auth-str: pw, up: 80, down: \
++             160, alpn: [h3], skip-cert-verify: true, {options}}}",
++            server.local_addr()?.port()
++        ))?;
++        Ok((server, Handler::try_from(config)?))
++    }
++
++    fn resolver() -> ThreadSafeDNSResolver {
++        Arc::new(MockClashResolver::new())
++    }
++
++    /// The server's next connection and its login stream, after the hello.
++    async fn accept(
++        server: &Endpoint,
++    ) -> anyhow::Result<(Connection, SendStream, RecvStream)> {
++        let conn = server.accept().await.context("no connection")?.await?;
++        let (tx, mut rx) = conn.accept_bi().await?;
++        let expected = codec::client_hello(10_000_000, 20_000_000, b"pw")?;
++        let mut hello = vec![0; expected.len()];
++        rx.read_exact(&mut hello).await?;
++        ensure!(hello == expected, "hello {hello:?}");
++        Ok((conn, tx, rx))
++    }
++
++    /// Accepts the login, and grants 1000 bytes per second.
++    async fn grant(tx: &mut SendStream) -> anyhow::Result<()> {
++        tx.write_all(b"\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x03\xe8\0\0")
++            .await?;
++        Ok(())
++    }
++
++    async fn accept_stream(
++        conn: &Connection,
++        request: Bytes,
++    ) -> anyhow::Result<(SendStream, RecvStream)> {
++        let (tx, mut rx) = conn.accept_bi().await?;
++        let mut received = vec![0; request.len()];
++        rx.read_exact(&mut received).await?;
++        ensure!(received == request, "request {received:?}");
++        Ok((tx, rx))
++    }
++
++    fn session() -> anyhow::Result<Session> {
++        Ok(Session {
++            destination: ("a.test".to_owned(), 80).try_into()?,
++            ..Default::default()
++        })
++    }
++
++    #[tokio::test]
++    async fn streams_share_a_connection() -> anyhow::Result<()> {
++        for options in ["", "fast-open: true"] {
++            let (server, handler) = server_and_handler(options)?;
++            let sess = session()?;
++            let serve = async {
++                let (conn, mut login, _rx) = accept(&server).await?;
++                grant(&mut login).await?;
++                for _ in 0..2 {
++                    let request = codec::client_request(Some(&sess.destination))?;
++                    let (mut tx, mut rx) = accept_stream(&conn, request).await?;
++                    let answer = b"\x01\0\0\0\0\0\0";
++                    if options.is_empty() {
++                        tx.write_all(answer).await?;
++                        rx.read_exact(&mut [0; 4]).await?;
++                    } else {
++                        // Sent without waiting for the answer.
++                        rx.read_exact(&mut [0; 4]).await?;
++                        tx.write_all(answer).await?;
++                    }
++                    tx.write_all(b"pong").await?;
++                    tx.finish()?;
++                }
++                // Refused, which `fast-open` tells on the first read.
++                let (mut tx, _) = conn.accept_bi().await?;
++                tx.write_all(b"\0\0\0\0\0\0\x02no").await?;
++                tx.stopped().await?;
++                anyhow::Ok(())
++            };
++            let connect = async {
++                for _ in 0..2 {
++                    let mut stream =
++                        handler.connect_stream(&sess, resolver()).await?.io;
++                    stream.write_all(b"ping").await?;
++                    let mut data = Vec::new();
++                    stream.read_to_end(&mut data).await?;
++                    ensure!(data == b"pong", "received {data:?}");
++                }
++                let refused = async {
++                    let mut stream =
++                        handler.connect_stream(&sess, resolver()).await?.io;
++                    stream.read_u8().await
++                };
++                let err = refused.await.err().context("not refused")?;
++                ensure!(err.to_string().contains("no"), "{err}");
++                anyhow::Ok(())
++            };
++            timeout(DEADLINE, async { tokio::try_join!(serve, connect) }).await??;
++        }
++        Ok(())
++    }
++
++    #[tokio::test]
++    async fn a_datagram_lives_as_long_as_its_stream() -> anyhow::Result<()> {
++        let (server, handler) = server_and_handler("")?;
++        let sess = session()?;
++        let data: Vec<u8> = (0..4000u32).map(|i| i as u8).collect();
++        let serve = async {
++            let (conn, mut login, _rx) = accept(&server).await?;
++            grant(&mut login).await?;
++            let request = codec::client_request(None)?;
++            let (mut tx, _rx) = accept_stream(&conn, request.clone()).await?;
++            tx.write_all(b"\x01\0\0\0\x07\0\0").await?;
++            // Sends the packet back in fragments of the size it may use.
++            let mut defragger = Defragger::default();
++            let packet = loop {
++                let fragment = conn.read_datagram().await?;
++                let fragment = HysUdpPacket::decode_v1(&mut fragment.into())?;
++                if let Some(packet) = defragger.feed(fragment) {
++                    break packet;
++                }
++            };
++            ensure!(packet.session_id == 7 && packet.data == data);
++            let size = conn.max_datagram_size().context("no datagrams")?;
++            ensure!(size <= 1200, "{size}");
++            let (addr, data) = (packet.addr, packet.data);
++            for fragment in Fragments::new(Version::V1, 7, 1, addr, size, data) {
++                conn.send_datagram(fragment)?;
++            }
++            // The server ends the first session once the client has the
++            // packet, and the client ends the second.
++            conn.read_datagram().await?;
++            tx.finish()?;
++            let (mut tx, mut rx) = accept_stream(&conn, request).await?;
++            tx.write_all(b"\x01\0\0\0\x08\0\0").await?;
++            ensure!(rx.read(&mut [0]).await?.is_none());
++            anyhow::Ok(())
++        };
++        let connect = async {
++            let mut datagram = handler.connect_datagram(&sess, resolver()).await?.io;
++            let packet = |data| {
++                let source = SocksAddr::any_ipv4();
++                UdpPacket::new(data, source, sess.destination.clone())
++            };
++            datagram.send(packet(data.clone())).await?;
++            let echoed = datagram.next().await.context("ended early")?;
++            ensure!(echoed.data == data);
++            ensure!(echoed.src_addr == sess.destination);
++            datagram.send(packet(b"received".to_vec())).await?;
++            ensure!(datagram.next().await.is_none(), "outlived its stream");
++            drop(handler.connect_datagram(&sess, resolver()).await?);
++            anyhow::Ok(())
++        };
++        timeout(DEADLINE, async { tokio::try_join!(serve, connect) }).await??;
++        Ok(())
++    }
++
++    #[tokio::test]
++    async fn refused_logins_keep_their_reason() -> anyhow::Result<()> {
++        // Closing the connection can overtake the answer.
++        for answers in [true, false] {
++            let (server, handler) = server_and_handler("")?;
++            let sess = session()?;
++            let serve = async {
++                let (conn, mut tx, _rx) = accept(&server).await?;
++                if answers {
++                    tx.write_all(&[0; 19]).await?;
++                    tx.finish()?;
++                    tx.stopped().await?;
++                }
++                conn.close(AUTH_ERROR, b"auth error");
++                anyhow::Ok(())
++            };
++            let connect = async {
++                let connected = handler.connect_stream(&sess, resolver()).await;
++                connected.err().ok_or_else(|| anyhow!("client connected"))
++            };
++            let ((), err) =
++                timeout(DEADLINE, async { tokio::try_join!(serve, connect) })
++                    .await??;
++            assert_eq!(FailureReason::of(&err), FailureReason::AuthenticationFailed);
++        }
++        Ok(())
++    }
++
++    #[tokio::test]
++    async fn sends_no_faster_than_granted() -> anyhow::Result<()> {
++        let (server, handler) = server_and_handler("")?;
++        let serve = async {
++            let (conn, mut login, rx) = accept(&server).await?;
++            grant(&mut login).await?;
++            anyhow::Ok((conn, login, rx))
++        };
++        let sess = session()?;
++        let connect = async { Ok(handler.server(&sess, resolver()).await?) };
++        let (_login, client) =
++            timeout(DEADLINE, async { tokio::try_join!(serve, connect) }).await??;
++        // At 1000 bytes per second the window is the minimum of two packets,
++        // once the first acknowledgement tells the round trip time.
++        let limited = async {
++            while client.conn.conn.congestion_state().window() > 3000 {
++                tokio::time::sleep(Duration::from_millis(10)).await;
++            }
++        };
++        timeout(DEADLINE, limited).await?;
++        Ok(())
++    }
++}
+diff --git a/clash-lib/src/proxy/hysteria/obfs.rs b/clash-lib/src/proxy/hysteria/obfs.rs
+new file mode 100644
+index 0000000..3976aa5
+--- /dev/null
++++ b/clash-lib/src/proxy/hysteria/obfs.rs
+@@ -0,0 +1,102 @@
++//! How Hysteria 1 disguises its packets.
++
++use bytes::BufMut;
++use sha2::Sha256;
++use std::sync::atomic::{AtomicU32, Ordering};
++
++use crate::proxy::hysteria2::salamander::{PacketObfs, SaltedXor};
++
++/// Hides packets behind a password.
++pub type XPlus = SaltedXor<Sha256, 16>;
++
++/// Makes packets look like those of a WeChat video call, whose header is
++/// `a1 08`, a sequence number of 4 bytes and [`WeChatVideo::TAIL`].
++pub struct WeChatVideo {
++    next: AtomicU32,
++    inner: Option<XPlus>,
++}
++
++impl WeChatVideo {
++    const HEADER_LEN: usize = 2 + 4 + Self::TAIL.len();
++    const TAIL: [u8; 7] = [0x00, 0x10, 0x11, 0x18, 0x30, 0x22, 0x30];
++
++    pub fn new(inner: Option<XPlus>) -> Self {
++        Self {
++            next: AtomicU32::new(rand::random::<u16>().into()),
++            inner,
++        }
++    }
++}
++
++impl PacketObfs for WeChatVideo {
++    fn header_len(&self) -> usize {
++        Self::HEADER_LEN + self.inner.as_ref().map_or(0, PacketObfs::header_len)
++    }
++
++    fn encrypt(&self, data: &[u8]) -> Vec<u8> {
++        let mut res = Vec::with_capacity(self.header_len() + data.len());
++        res.put_slice(&[0xa1, 0x08]);
++        res.put_u32(self.next.fetch_add(1, Ordering::Relaxed));
++        res.put_slice(&Self::TAIL);
++        match &self.inner {
++            Some(inner) => res.put_slice(&inner.encrypt(data)),
++            None => res.put_slice(data),
++        }
++        res
++    }
++
++    fn decrypt(&self, data: &mut [u8]) {
++        if let Some(inner) = &self.inner
++            && let Some(data) = data.get_mut(Self::HEADER_LEN..)
++        {
++            inner.decrypt(data);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// Salt, then the text XORed with SHA-256 of `Vaundy` and the salt.
++    #[test]
++    fn xplus_matches_a_known_packet() -> anyhow::Result<()> {
++        let mut packet =
++            hex::decode("000102030405060708090a0b0c0d0e0f79809b32ab7083bd7d9b")?;
++        XPlus::new(b"Vaundy".to_vec()).decrypt(&mut packet);
++        assert_eq!(packet.get(16..), Some(&b"HelloWorld"[..]));
++        Ok(())
++    }
++
++    #[test]
++    fn packets_survive_the_round_trip() {
++        let xplus = || XPlus::new(b"key".to_vec());
++        let schemes: [Box<dyn PacketObfs>; 3] = [
++            Box::new(xplus()),
++            Box::new(WeChatVideo::new(None)),
++            Box::new(WeChatVideo::new(Some(xplus()))),
++        ];
++        let data: Vec<u8> = (0..=255).collect();
++        for obfs in schemes {
++            let mut packet = obfs.encrypt(&data);
++            assert_eq!(packet.len(), obfs.header_len() + data.len());
++            obfs.decrypt(&mut packet);
++            assert_eq!(packet[obfs.header_len()..], data);
++        }
++    }
++
++    #[test]
++    fn wechat_packets_are_numbered() {
++        let obfs = WeChatVideo::new(None);
++        obfs.next.store(u32::MAX, Ordering::Relaxed);
++        let packets = [obfs.encrypt(b"a"), obfs.encrypt(b"b")];
++        assert_eq!(
++            packets[0],
++            b"\xa1\x08\xff\xff\xff\xff\x00\x10\x11\x18\x30\x22\x30a"
++        );
++        assert_eq!(
++            packets[1],
++            b"\xa1\x08\x00\x00\x00\x00\x00\x10\x11\x18\x30\x22\x30b"
++        );
++    }
++}
+diff --git a/clash-lib/src/proxy/hysteria2/codec.rs b/clash-lib/src/proxy/hysteria2/codec.rs
+index 82ecdf7..5c4e246 100644
+--- a/clash-lib/src/proxy/hysteria2/codec.rs
++++ b/clash-lib/src/proxy/hysteria2/codec.rs
+@@ -279,6 +279,13 @@ pub fn var_size(var: VarInt) -> usize {
+     }
+ }
+ 
++/// The protocol versions lay out UDP packets differently.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Version {
++    V1,
++    V2,
++}
++
+ /// ```text
+ /// [uint32] Session ID
+ /// [uint16] Packet ID
+@@ -288,6 +295,20 @@ pub fn var_size(var: VarInt) -> usize {
+ /// [bytes] Address string (host:port)
+ /// [bytes] Payload
+ /// ```
++///
++/// In version 1:
++///
++/// ```text
++/// [uint32] Session ID
++/// [uint16] Host length
++/// [bytes] Host
++/// [uint16] Port
++/// [uint16] Packet ID (not 0 if fragmented)
++/// [uint8] Fragment ID
++/// [uint8] Fragment count
++/// [uint16] Payload length
++/// [bytes] Payload
++/// ```
+ #[derive(Clone)]
+ pub struct HysUdpPacket {
+     pub session_id: u32,
+@@ -346,6 +367,39 @@ impl HysUdpPacket {
+             data,
+         })
+     }
++
++    /// Like [`Self::decode`], for version 1.
++    pub fn decode_v1(buf: &mut BytesMut) -> std::io::Result<Self> {
++        let malformed = |msg: &str| {
++            std::io::Error::from(ProxyError::Protocol(format!(
++                "hysteria udp packet: {msg}"
++            )))
++        };
++        let short = |_| malformed("too short");
++        let session_id = buf.try_get_u32().map_err(short)?;
++        let host_len = buf.try_get_u16().map_err(short)?.into();
++        if buf.remaining() < host_len {
++            return Err(malformed("host length out of bounds"));
++        }
++        let host = String::from_utf8(buf.split_to(host_len).into())
++            .map_err(|_| malformed("invalid UTF-8 in host"))?;
++        let port = buf.try_get_u16().map_err(short)?;
++        let pkt_id = buf.try_get_u16().map_err(short)?;
++        let frag_id = buf.try_get_u8().map_err(short)?;
++        let frag_count = buf.try_get_u8().map_err(short)?;
++        let data_len = buf.try_get_u16().map_err(short)?.into();
++        if buf.remaining() < data_len {
++            return Err(malformed("payload length out of bounds"));
++        }
++        Ok(Self {
++            session_id,
++            pkt_id,
++            frag_id,
++            frag_count,
++            addr: SocksAddr::try_from((host, port))?,
++            data: buf.split_to(data_len).into(),
++        })
++    }
+ }
+ 
+ fn to_socksaddr(bytes: &[u8]) -> std::io::Result<SocksAddr> {
+@@ -376,9 +430,11 @@ fn to_socksaddr(bytes: &[u8]) -> std::io::Result<SocksAddr> {
+ /// Iterator over fragments of a packet
+ #[derive(Debug)]
+ pub struct Fragments<'a, P> {
++    version: Version,
+     session_id: u32,
+     pkt_id: u16,
+-    addr: (Vec<u8>, VarInt),
++    /// Encoded, with its length.
++    addr: BytesMut,
+     frag_total: u8,
+     next_frag_id: u8,
+     next_frag_start: usize,
+@@ -394,16 +450,34 @@ where
+     P: AsRef<[u8]> + 'a,
+ {
+     pub fn new(
++        version: Version,
+         session_id: u32,
+         pkt_id: u16,
+         addr: SocksAddr,
+         max_pkt_size: usize,
+         payload: P,
+     ) -> Self {
+-        let addr = addr.to_string().into_bytes();
+-        let addr_var = VarInt::from_u32(addr.len() as u32);
++        let mut encoded = BytesMut::new();
++        match version {
++            Version::V1 => {
++                let host = addr.host();
++                encoded.put_u16(host.len() as u16);
++                encoded.put_slice(host.as_bytes());
++                encoded.put_u16(addr.port());
++            }
++            Version::V2 => {
++                let addr = addr.to_string();
++                VarInt::from_u32(addr.len() as u32).encode(&mut encoded);
++                encoded.put_slice(addr.as_bytes());
++            }
++        }
++        let addr = encoded;
++        let payload_len_size = match version {
++            Version::V1 => 2,
++            Version::V2 => 0,
++        };
+ 
+-        let fixed_size = 4 + 2 + 1 + 1 + addr.len() + var_size(addr_var);
++        let fixed_size = 4 + 2 + 1 + 1 + addr.len() + payload_len_size;
+         // `max_pkt_size` comes from the peer-advertised max datagram size and
+         // `fixed_size` grows with the (attacker-influenced) address length.
+         // Clamp to at least 1 so the `div_ceil` below can neither underflow nor
+@@ -423,9 +497,10 @@ where
+         });
+ 
+         Self {
++            version,
+             session_id,
+             pkt_id,
+-            addr: (addr, addr_var),
++            addr,
+             frag_total,
+             next_frag_id: 0,
+             next_frag_start: 0,
+@@ -456,11 +531,16 @@ where
+             buf.reserve(self.fixed_size + payload.len());
+ 
+             buf.put_u32(self.session_id);
++            if self.version == Version::V1 {
++                buf.put_slice(&self.addr);
++            }
+             buf.put_u16(self.pkt_id);
+             buf.put_u8(self.next_frag_id);
+             buf.put_u8(self.frag_total);
+-            self.addr.1.encode(&mut buf);
+-            buf.put_slice(self.addr.0.as_slice());
++            match self.version {
++                Version::V1 => buf.put_u16(payload.len() as u16),
++                Version::V2 => buf.put_slice(&self.addr),
++            }
+             buf.put_slice(payload);
+             let frag = buf.freeze();
+ 
+@@ -565,11 +645,11 @@ fn test_decode_addr() {
+ fn fragments_drop_packet_needing_over_255_fragments() {
+     let addr = SocksAddr::Ip(([127, 0, 0, 1], 80).into());
+     // Header alone exceeds the max size, so each fragment carries one byte.
+-    let frags = Fragments::new(1, 1, addr.clone(), 1, vec![0u8; 256]);
++    let frags = Fragments::new(Version::V2, 1, 1, addr.clone(), 1, vec![0u8; 256]);
+     assert_eq!(frags.len(), 0);
+     assert_eq!(frags.count(), 0);
+ 
+-    let frags = Fragments::new(1, 1, addr, 1, vec![0u8; 255]);
++    let frags = Fragments::new(Version::V2, 1, 1, addr, 1, vec![0u8; 255]);
+     assert_eq!(frags.count(), 255);
+ }
+ 
+@@ -725,3 +805,38 @@ fn hy2_udp_packet_rejects_overlong_domain() {
+         SocksAddr::Domain("example.com".into(), 443)
+     );
+ }
++
++#[test]
++fn v1_udp_packets_have_the_wire_layout() -> anyhow::Result<()> {
++    let addr = SocksAddr::try_from(("a.test".to_owned(), 53))?;
++    let packet = b"\0\0\0\x07\0\x06a.test\0\x35\0\x09\0\x01\0\x02hi";
++    let mut frags = Fragments::new(Version::V1, 7, 9, addr.clone(), 1200, b"hi");
++    assert_eq!(frags.next().as_deref(), Some(&packet[..]));
++    assert!(frags.next().is_none());
++
++    let decoded = HysUdpPacket::decode_v1(&mut BytesMut::from(&packet[..]))?;
++    assert_eq!((decoded.session_id, decoded.pkt_id), (7, 9));
++    assert_eq!((decoded.frag_id, decoded.frag_count), (0, 1));
++    assert_eq!((decoded.addr, decoded.data), (addr, b"hi".to_vec()));
++    for cut in 0..packet.len() {
++        let mut cut = BytesMut::from(&packet[..cut]);
++        assert!(HysUdpPacket::decode_v1(&mut cut).is_err());
++    }
++    Ok(())
++}
++
++#[test]
++fn v1_fragments_fit_and_reassemble() -> anyhow::Result<()> {
++    let addr = SocksAddr::try_from(("2001:db8::1".to_owned(), 53))?;
++    let data: Vec<u8> = (0..4000u32).map(|i| i as u8).collect();
++    let mut defragger = Defragger::default();
++    let mut whole = None;
++    for frag in Fragments::new(Version::V1, 7, 9, addr.clone(), 1200, &data) {
++        assert!(frag.len() <= 1200, "{}", frag.len());
++        assert!(whole.is_none());
++        whole = defragger.feed(HysUdpPacket::decode_v1(&mut frag.into())?);
++    }
++    let whole = whole.ok_or_else(|| anyhow::anyhow!("incomplete"))?;
++    assert_eq!((whole.addr, whole.data), (addr, data));
++    Ok(())
++}
+diff --git a/clash-lib/src/proxy/hysteria2/datagram.rs b/clash-lib/src/proxy/hysteria2/datagram.rs
+index 572e044..70e6106 100644
+--- a/clash-lib/src/proxy/hysteria2/datagram.rs
++++ b/clash-lib/src/proxy/hysteria2/datagram.rs
+@@ -26,6 +26,8 @@ pub async fn new_datagram(
+     session_id: u32,
+     conn: Arc<HysteriaConnection>,
+     local_addr: SocksAddr,
++    // Ends the session if the server does.
++    ended: impl Future<Output = ()> + Send + 'static,
+ ) -> ChannelDatagram {
+     tracing::trace!(
+         "hysteria2 new datagram: session_id={}, local_addr={:?}",
+@@ -48,32 +50,33 @@ pub async fn new_datagram(
+     );
+ 
+     tokio::spawn(async move {
+-        let mut next_pkt_id: u16 = 0;
+-        while let Some(next_send) = send_rx.recv().await {
+-            let pkt_id = next_pkt_id;
+-            next_pkt_id = next_pkt_id.wrapping_add(1);
++        tokio::pin!(ended);
++        loop {
++            let next_send = tokio::select! {
++                next_send = send_rx.recv() => next_send,
++                () = &mut ended => None,
++            };
++            let Some(next_send) = next_send else { break };
+             if let Err(e) = conn.send_packet(
+                 next_send.data.into(),
+                 next_send.dst_addr,
+                 session_id,
+-                pkt_id,
+             ) {
+                 if is_per_packet_error(&e) {
+                     tracing::debug!(
+-                        "hysteria2 dropped udp packet {pkt_id} in session \
++                        "hysteria dropped udp packet in session \
+                          [{session_id:#06x}]: {e}"
+                     );
+                     continue;
+                 }
+                 tracing::warn!(
+-                    "hysteria2 udp session [{session_id:#06x}] failed: {e}"
++                    "hysteria udp session [{session_id:#06x}] failed: {e}"
+                 );
+                 break;
+             }
+         }
+         tracing::info!("[udp] [dissociate] closing UDP session [{session_id:#06x}]");
+-        let entry = udp_sessions.lock().await.remove(&session_id);
+-        debug_assert!(entry.is_some());
++        udp_sessions.lock().await.remove(&session_id);
+     });
+ 
+     ChannelDatagram::new(send_tx, recv_rx)
+diff --git a/clash-lib/src/proxy/hysteria2/dial.rs b/clash-lib/src/proxy/hysteria2/dial.rs
+new file mode 100644
+index 0000000..a11f9cc
+--- /dev/null
++++ b/clash-lib/src/proxy/hysteria2/dial.rs
+@@ -0,0 +1,119 @@
++//! Dialing a server over QUIC, for both protocol versions.
++
++use std::{io, net::SocketAddr, sync::Arc, time::Duration};
++
++use quinn::{
++    AsyncUdpSocket, ClientConfig, Connection, EndpointConfig, Runtime, TokioRuntime,
++    TransportConfig,
++    crypto::{self, rustls::QuicClientConfig},
++};
++
++use super::udp_hop::UdpHop;
++use crate::{
++    app::dns::{ThreadSafeDNSResolver, proxy_server_resolver},
++    proxy::{
++        ProxyError,
++        converters::hysteria2::PortGenerator,
++        quic_offload::{
++            Deferral,
++            quinn011::{DeferredClientConfig, OffloadSocket},
++        },
++        utils::new_udp_socket,
++    },
++    session::{Session, SocksAddr},
++};
++
++/// Everytime we enstablish a new session, we should lookup the server
++/// address. maybe it changed since it use ddns
++pub async fn resolve_server(
++    addr: &SocksAddr,
++    resolver: &ThreadSafeDNSResolver,
++) -> io::Result<SocketAddr> {
++    match addr {
++        SocksAddr::Ip(ip) => Ok(*ip),
++        SocksAddr::Domain(d, port) => {
++            // Not enhanced: the server must never resolve to a fake IP.
++            let ip = proxy_server_resolver(resolver)
++                .resolve(d.as_str(), false)
++                .await?
++                .ok_or_else(|| ProxyError::Resolve(d.clone()))?;
++            Ok(SocketAddr::new(ip, *port))
++        }
++    }
++}
++
++/// A socket for reaching the server, which hops between `ports` if there are
++/// any.
++pub async fn server_socket(
++    server: SocketAddr,
++    ports: Option<&PortGenerator>,
++    hop_interval: Option<Duration>,
++    sess: &Session,
++) -> io::Result<Arc<dyn AsyncUdpSocket>> {
++    if let Some(ports) = ports {
++        return Ok(Arc::new(UdpHop::new(
++            server,
++            ports.clone(),
++            hop_interval,
++            sess.iface.clone(),
++            sess.so_mark,
++        )?));
++    }
++    let socket =
++        new_udp_socket(None, sess.iface.as_ref(), sess.so_mark, Some(server))
++            .await?;
++    TokioRuntime.wrap_udp_socket(socket.into_std()?)
++}
++
++pub fn quic_crypto(tls: rustls::ClientConfig) -> io::Result<Arc<QuicClientConfig>> {
++    Ok(Arc::new(tls.try_into().map_err(io::Error::other)?))
++}
++
++/// What the connections of an outbound have in common.
++pub struct QuicDialer {
++    endpoint: EndpointConfig,
++    // Each connection wraps these in its own deferred-crypto client config.
++    crypto: Arc<dyn crypto::ClientConfig>,
++    transport: Arc<TransportConfig>,
++}
++
++impl QuicDialer {
++    pub fn new(
++        crypto: Arc<dyn crypto::ClientConfig>,
++        transport: TransportConfig,
++    ) -> Self {
++        Self {
++            endpoint: EndpointConfig::default(),
++            crypto,
++            transport: Arc::new(transport),
++        }
++    }
++
++    pub async fn connect(
++        &self,
++        socket: Arc<dyn AsyncUdpSocket>,
++        server: SocketAddr,
++        sni: &str,
++    ) -> io::Result<Connection> {
++        // Sends and 1-RTT packet protection run on a dedicated thread, so the
++        // connection driver only builds packets (see `quic_offload`).
++        let deferral = Arc::new(Deferral::default());
++        let socket = Arc::new(OffloadSocket::new(socket, deferral.clone())?);
++        let mut ep = quinn::Endpoint::new_with_abstract_socket(
++            self.endpoint.clone(),
++            None,
++            socket,
++            Arc::new(TokioRuntime),
++        )?;
++
++        let mut client_config = ClientConfig::new(Arc::new(DeferredClientConfig {
++            inner: self.crypto.clone(),
++            deferral,
++        }));
++        client_config.transport_config(self.transport.clone());
++        ep.set_default_client_config(client_config);
++
++        let connecting = ep.connect(server, sni).map_err(io::Error::other)?;
++        Ok(connecting.await?)
++    }
++}
+diff --git a/clash-lib/src/proxy/hysteria2/inbound/mod.rs b/clash-lib/src/proxy/hysteria2/inbound/mod.rs
+index 9849cad..4ce8c08 100644
+--- a/clash-lib/src/proxy/hysteria2/inbound/mod.rs
++++ b/clash-lib/src/proxy/hysteria2/inbound/mod.rs
+@@ -50,7 +50,7 @@ use crate::{
+     session::{Network, Session, SocksAddr, Type},
+ };
+ 
+-use super::codec::{Defragger, Fragments, HysUdpPacket, padding};
++use super::codec::{Defragger, Fragments, HysUdpPacket, Version, padding};
+ 
+ /// The `h3` server connection type over a Quinn transport. Held for the
+ /// lifetime of a QUIC connection so its `Drop` (which closes the connection)
+@@ -60,7 +60,7 @@ type H3ServerConnection = h3::server::Connection<H3QuinnConnection, Bytes>;
+ /// Build a QUIC `ServerConfig` (TLS + h3 ALPN) from optional PEM cert/key.
+ ///
+ /// When both are `None`, an ephemeral self-signed certificate is used.
+-pub(super) fn build_quic_server_config(
++pub(in crate::proxy) fn build_quic_server_config(
+     certificate: Option<&str>,
+     private_key: Option<&str>,
+ ) -> std::io::Result<ServerConfig> {
+@@ -726,6 +726,7 @@ impl PacketIo for Hysteria2InboundIo {
+         let max_size = self.conn.max_datagram_size().unwrap_or(1200);
+         // The client matches replies by the address they come from.
+         let frags = Fragments::new(
++            Version::V2,
+             self.session_id,
+             rand::random(),
+             pkt.src_addr.clone(),
+diff --git a/clash-lib/src/proxy/hysteria2/mod.rs b/clash-lib/src/proxy/hysteria2/mod.rs
+index 22dbde5..d433351 100644
+--- a/clash-lib/src/proxy/hysteria2/mod.rs
++++ b/clash-lib/src/proxy/hysteria2/mod.rs
+@@ -2,10 +2,12 @@
+ //! shared QUIC framing/codec, congestion control, and UDP fragmentation used by
+ //! both sides.
+ 
+-mod codec;
+-mod congestion;
+-mod datagram;
+-mod salamander;
++// `hysteria`, the outbound for version 1, uses these too.
++pub(super) mod codec;
++pub(super) mod congestion;
++pub(super) mod datagram;
++pub(super) mod dial;
++pub(super) mod salamander;
+ mod udp_hop;
+ 
+ pub mod inbound;
+diff --git a/clash-lib/src/proxy/hysteria2/outbound/mod.rs b/clash-lib/src/proxy/hysteria2/outbound/mod.rs
+index 99267f0..14db699 100644
+--- a/clash-lib/src/proxy/hysteria2/outbound/mod.rs
++++ b/clash-lib/src/proxy/hysteria2/outbound/mod.rs
+@@ -1,10 +1,12 @@
+ use super::{
+-    codec::{self, Fragments, Hy2TcpCodec},
++    codec::{self, Fragments, Hy2TcpCodec, Version},
+     congestion::{Brutal, DynCongestion, DynController},
+     datagram::UdpSession,
++    dial::{QuicDialer, quic_crypto, resolve_server, server_socket},
++    salamander::ObfsSocket,
+ };
+ use crate::{
+-    app::dns::{ThreadSafeDNSResolver, proxy_server_resolver},
++    app::dns::ThreadSafeDNSResolver,
+     common::{
+         io::{Guarded, join_prefixed},
+         tls::{DefaultTlsVerifier, build_tls_client_config},
+@@ -15,12 +17,8 @@ use crate::{
+         ProxyError, ProxyInfo,
+         converters::hysteria2::PortGenerator,
+         datagram::{ChannelDatagram, UdpPacket},
+-        quic_offload::{
+-            Deferral,
+-            quinn011::{DeferredClientConfig, OffloadSocket},
+-        },
+         transport::handshake_deadline,
+-        utils::{DialCache, new_udp_socket},
++        utils::DialCache,
+     },
+     session::{ProxyName, Session, SocksAddr},
+ };
+@@ -31,14 +29,11 @@ use h3_quinn::{Connection as H3QuinnConnection, OpenStreams};
+ 
+ type H3ClientConnection = h3::client::Connection<H3QuinnConnection, Bytes>;
+ type H3ClientGuard = (H3ClientConnection, SendRequest<OpenStreams, Bytes>);
+-use quinn::{
+-    ClientConfig, Connection, TokioRuntime, crypto::rustls::QuicClientConfig,
+-};
++use quinn::Connection;
+ use quinn_proto::TransportConfig;
+ use std::{
+     collections::HashMap,
+     fmt::{Debug, Formatter},
+-    net::SocketAddr,
+     num::ParseIntError,
+     pin::Pin,
+     str::FromStr,
+@@ -106,10 +101,7 @@ impl FromStr for CcRx {
+ 
+ pub struct Handler {
+     opts: HystOption,
+-    ep_config: quinn::EndpointConfig,
+-    // Each connection wraps these in its own deferred-crypto client config.
+-    quic_config: Arc<QuicClientConfig>,
+-    transport: Arc<TransportConfig>,
++    dialer: QuicDialer,
+     conn: DialCache<Arc<HysteriaConnection>, Arc<std::io::Error>>,
+     next_session_id: AtomicU32,
+     // support udp is decided by server
+@@ -160,16 +152,9 @@ impl Handler {
+         transport.receive_window(quinn::VarInt::from_u32(20 * 1024 * 1024));
+         transport.send_window(20 * 1024 * 1024);
+ 
+-        let quic_config: Arc<QuicClientConfig> =
+-            Arc::new(tls_config.try_into().unwrap());
+-        let transport = Arc::new(transport);
+-        let ep_config = quinn::EndpointConfig::default();
+-
+         Ok(Self {
+             opts,
+-            ep_config,
+-            quic_config,
+-            transport,
++            dialer: QuicDialer::new(quic_crypto(tls_config)?, transport),
+             next_session_id: AtomicU32::new(0),
+             conn: Default::default(),
+             support_udp: AtomicBool::new(true),
+@@ -186,87 +171,23 @@ impl Handler {
+             "hysteria2 new_authed_connection_inner: starting connection to {:?}",
+             self.opts.addr
+         );
+-        // Everytime we enstablish a new session, we should lookup the server
+-        // address. maybe it changed since it use ddns
+-        let server_socket_addr = match self.opts.addr.clone() {
+-            SocksAddr::Ip(ip) => ip,
+-            SocksAddr::Domain(d, port) => {
+-                // Not enhanced: the server must never resolve to a fake IP.
+-                let ip = proxy_server_resolver(&resolver)
+-                    .resolve(d.as_str(), false)
+-                    .await?
+-                    .ok_or_else(|| ProxyError::Resolve(d.clone()))?;
+-                SocketAddr::new(ip, port)
+-            }
+-        };
+-
+-        // Here maybe we should use a AsyncUdpSocket which implement salamander
+-        // obfs and port hopping
+-        let create_socket = || async {
+-            new_udp_socket(
+-                None,
+-                sess.iface.as_ref(),
+-                sess.so_mark,
+-                Some(server_socket_addr),
+-            )
+-            .await
+-        };
+-
+-        let socket: Arc<dyn quinn::AsyncUdpSocket> =
+-            match (self.opts.ports.as_ref(), self.opts.obfs.as_ref()) {
+-                (Some(port_gen), obfs) => {
+-                    let udp_hop = Arc::new(super::udp_hop::UdpHop::new(
+-                        server_socket_addr,
+-                        port_gen.clone(),
+-                        self.opts.hop_interval,
+-                        sess.iface.clone(),
+-                        sess.so_mark,
+-                    )?);
+-                    match obfs {
+-                        Some(Obfs::Salamander(salamander_obfs)) => {
+-                            Arc::new(super::salamander::Salamander::from_abstract(
+-                                udp_hop,
+-                                salamander_obfs.key.to_vec(),
+-                            ))
+-                        }
+-                        None => udp_hop,
+-                    }
+-                }
+-                (None, Some(Obfs::Salamander(salamander_obfs))) => {
+-                    let socket = create_socket().await?;
+-                    Arc::new(super::salamander::Salamander::new(
+-                        socket.into_std()?,
+-                        salamander_obfs.key.to_vec(),
+-                    )?)
+-                }
+-                (None, None) => {
+-                    use quinn::Runtime;
+-                    let socket = create_socket().await?;
+-                    TokioRuntime.wrap_udp_socket(socket.into_std()?)?
+-                }
+-            };
+-        // Sends and 1-RTT packet protection run on a dedicated thread, so the
+-        // connection driver only builds packets (see `quic_offload`).
+-        let deferral = Arc::new(Deferral::default());
+-        let socket = Arc::new(OffloadSocket::new(socket, deferral.clone())?);
+-        let mut ep = quinn::Endpoint::new_with_abstract_socket(
+-            self.ep_config.clone(),
+-            None,
+-            socket,
+-            Arc::new(TokioRuntime),
+-        )?;
+-
+-        let mut client_config = ClientConfig::new(Arc::new(DeferredClientConfig {
+-            inner: self.quic_config.clone(),
+-            deferral,
+-        }));
+-        client_config.transport_config(self.transport.clone());
+-        ep.set_default_client_config(client_config);
++        let server_socket_addr = resolve_server(&self.opts.addr, &resolver).await?;
++        let mut socket = server_socket(
++            server_socket_addr,
++            self.opts.ports.as_ref(),
++            self.opts.hop_interval,
++            sess,
++        )
++        .await?;
++        if let Some(Obfs::Salamander(obfs)) = &self.opts.obfs {
++            let obfs = super::salamander::SalamanderObfs::new(obfs.key.clone());
++            socket = Arc::new(ObfsSocket::new(socket, obfs));
++        }
+ 
+         tracing::trace!("hysteria2 connecting to server: {:?}", server_socket_addr);
+-        let session = ep
+-            .connect(server_socket_addr, &self.opts.sni)
+-            .map_err(std::io::Error::other)?
++        let session = self
++            .dialer
++            .connect(socket, server_socket_addr, &self.opts.sni)
+             .await?;
+         tracing::trace!("hysteria2 QUIC connection established");
+         // Hysteria2 bandwidth negotiation, in bytes/sec like the protocol.
+@@ -410,13 +331,12 @@ impl Handler {
+                 },
+                 || async {
+                     let dial = self.new_authed_connection_inner(sess, resolver);
+-                    let (session, (driver, guard)) =
++                    let (session, guard) =
+                         handshake_deadline(dial).await.map_err(Arc::new)?;
+-                    let session = Arc::new(session);
+                     Ok(HysteriaConnection::new(
+-                        session,
++                        Arc::new(session),
++                        Version::V2,
+                         self.opts.udp_mtu,
+-                        Some(driver),
+                         Some(guard),
+                     ))
+                 },
+@@ -495,16 +415,21 @@ impl PlainProxyAPIResponse for Handler {
+     }
+ }
+ 
+-/// Closed once the handler and every stream and UDP session let go of it.
++/// A connection of either protocol version. Closed once the handler and every
++/// stream and UDP session let go of it.
+ pub struct HysteriaConnection {
+     pub conn: Arc<quinn::Connection>,
++    version: Version,
+     pub udp_sessions: Arc<tokio::sync::Mutex<HashMap<u32, UdpSession>>>,
+ 
+     // config
+     pub udp_mtu: Option<usize>,
+ 
+-    pub _h3_conn: Option<H3ClientConnection>,
+-    pub _h3_guard: Option<SendRequest<OpenStreams, Bytes>>,
++    /// The last UDP packet's ID. Held while its fragments are sent: servers of
++    /// version 1 only reassemble one packet at a time.
++    last_pkt_id: std::sync::Mutex<u16>,
++
++    _h3_guard: Option<H3ClientGuard>,
+ }
+ 
+ impl HysteriaConnection {
+@@ -514,15 +439,16 @@ impl HysteriaConnection {
+ 
+     pub fn new(
+         conn: Arc<quinn::Connection>,
++        version: Version,
+         udp_mtu: Option<u32>,
+-        h3_conn: Option<H3ClientConnection>,
+-        h3_guard: Option<SendRequest<OpenStreams, Bytes>>,
++        h3_guard: Option<H3ClientGuard>,
+     ) -> Arc<Self> {
+         let s = Arc::new(Self {
+             conn,
++            version,
+             udp_sessions: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+             udp_mtu: udp_mtu.map(|x| x as usize),
+-            _h3_conn: h3_conn,
++            last_pkt_id: Default::default(),
+             _h3_guard: h3_guard,
+         });
+         tokio::spawn(Self::receive_datagrams(s.conn.clone(), Arc::downgrade(&s)));
+@@ -543,7 +469,7 @@ impl HysteriaConnection {
+                 Err(e) => break e,
+             }
+         };
+-        warn!("hysteria2 connection error: {err}");
++        warn!("hysteria connection error: {err}");
+     }
+ 
+     pub async fn connect_tcp(
+@@ -584,14 +510,23 @@ impl HysteriaConnection {
+         let parts = framed_rx.into_parts();
+         let acknowledged = tx.stopped();
+         let stream = join_prefixed(&parts.read_buf, parts.io, tx);
+-        // Keeps the connection open until the server has all of the stream.
++        Ok(self.keep_open_for(stream, acknowledged))
++    }
++
++    /// Keeps the connection open until the server has all of `stream`, which
++    /// is when `acknowledged` ends.
++    pub fn keep_open_for(
++        self: Arc<Self>,
++        stream: AnyStream,
++        acknowledged: impl Future + Send + Sync + 'static,
++    ) -> AnyStream {
+         let drain = async move {
+             let _ =
+                 tokio::time::timeout(Self::STREAM_DRAIN_TIMEOUT, acknowledged).await;
+             drop(self);
+         };
+         let guard = StreamGuard(Some(Box::pin(drain)));
+-        Ok(Box::new(Guarded::new(stream, guard)))
++        Box::new(Guarded::new(stream, guard))
+     }
+ 
+     pub async fn connect_udp(
+@@ -608,6 +543,7 @@ impl HysteriaConnection {
+             session_id,
+             self.clone(),
+             sess.destination.clone(),
++            std::future::pending(),
+         )
+         .await
+     }
+@@ -617,13 +553,14 @@ impl HysteriaConnection {
+         pkt: Bytes,
+         addr: SocksAddr,
+         session_id: u32,
+-        pkt_id: u16,
+     ) -> std::io::Result<()> {
++        let mut pkt_id = self.last_pkt_id.lock().unwrap_or_else(|e| e.into_inner());
++        *pkt_id = pkt_id.checked_add(1).unwrap_or(1);
+         tracing::trace!(
+             "hysteria2 send_packet: session_id={}, pkt_id={}, addr={:?}, \
+              data_len={}",
+             session_id,
+-            pkt_id,
++            *pkt_id,
+             addr,
+             pkt.len()
+         );
+@@ -634,16 +571,23 @@ impl HysteriaConnection {
+                 x
+             }
+             None => {
+-                tracing::error!("hysteria2 udp mtu not set");
++                tracing::error!("hysteria udp mtu not set");
+                 return Err(ProxyError::InvalidConfig(
+-                    "hysteria2 udp mtu not set, please check your \
++                    "hysteria udp mtu not set, please check your \
+                      disable_mtu_discovery and udp_mtu option"
+                         .into(),
+                 )
+                 .into());
+             }
+         };
+-        let fragments = Fragments::new(session_id, pkt_id, addr, max_frag_size, pkt);
++        let fragments = Fragments::new(
++            self.version,
++            session_id,
++            *pkt_id,
++            addr,
++            max_frag_size,
++            pkt,
++        );
+         let mut frag_count = 0;
+         for frag in fragments {
+             frag_count += 1;
+@@ -667,10 +611,14 @@ impl HysteriaConnection {
+     pub async fn recv_packet(&self, pkt: Bytes) {
+         tracing::trace!("hysteria2 recv_packet: {} bytes", pkt.len());
+         let mut buf: BytesMut = pkt.into();
+-        let pkt = match codec::HysUdpPacket::decode(&mut buf) {
++        let pkt = match self.version {
++            Version::V1 => codec::HysUdpPacket::decode_v1(&mut buf),
++            Version::V2 => codec::HysUdpPacket::decode(&mut buf),
++        };
++        let pkt = match pkt {
+             Ok(pkt) => pkt,
+             Err(e) => {
+-                tracing::warn!("hysteria2 dropping malformed udp datagram: {e}");
++                tracing::warn!("hysteria dropping malformed udp datagram: {e}");
+                 return;
+             }
+         };
+@@ -701,7 +649,7 @@ impl HysteriaConnection {
+                         Ok(()) => {}
+                         Err(TrySendError::Full(_)) => {
+                             tracing::debug!(
+-                                "hysteria2 udp session {} queue full, dropping \
++                                "hysteria udp session {} queue full, dropping \
+                                  packet",
+                                 session_id
+                             );
+@@ -722,7 +670,7 @@ impl HysteriaConnection {
+                 }
+             }
+             _ => {
+-                tracing::warn!("hysteria2 udp session not found: {}", session_id);
++                tracing::warn!("hysteria udp session not found: {}", session_id);
+             }
+         }
+     }
+@@ -744,7 +692,7 @@ impl Drop for StreamGuard {
+ impl Drop for HysteriaConnection {
+     fn drop(&mut self) {
+         let conn = self.conn.clone();
+-        let h3 = (self._h3_conn.take(), self._h3_guard.take());
++        let h3 = self._h3_guard.take();
+         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+             return;
+         };
+diff --git a/clash-lib/src/proxy/hysteria2/salamander.rs b/clash-lib/src/proxy/hysteria2/salamander.rs
+index 41d9db5..fb6c81a 100644
+--- a/clash-lib/src/proxy/hysteria2/salamander.rs
++++ b/clash-lib/src/proxy/hysteria2/salamander.rs
+@@ -1,5 +1,6 @@
+ use std::{
+     io::IoSliceMut,
++    marker::PhantomData,
+     ops::DerefMut,
+     sync::Arc,
+     task::{Context, Poll},
+@@ -9,86 +10,95 @@ use blake2::{Blake2b, Digest};
+ use futures::ready;
+ use generic_array::typenum::U32;
+ use quinn::{
+-    AsyncUdpSocket, TokioRuntime,
++    AsyncUdpSocket,
+     udp::{RecvMeta, Transmit},
+ };
++
+ type Blake2b256 = Blake2b<U32>;
+ 
+-struct SalamanderObfs {
++/// Disguises packets, each behind a header of its own.
++pub trait PacketObfs: Send + Sync + 'static {
++    fn header_len(&self) -> usize;
++
++    /// The header, followed by the disguised packet.
++    fn encrypt(&self, data: &[u8]) -> Vec<u8>;
++
++    /// Restores the packet behind the header, in place.
++    fn decrypt(&self, data: &mut [u8]);
++}
++
++/// XORs a packet with a hash of the key and a random salt, which is the header.
++pub struct SaltedXor<D, const SALT_LEN: usize> {
+     key: Vec<u8>,
++    _digest: PhantomData<fn() -> D>,
+ }
+ 
+-impl SalamanderObfs {
+-    /// create a new obfs
+-    ///
+-    /// new() should init a blake2b256 hasher with key to reduce calculation,
+-    /// but rust-analyzer can't recognize its type
++pub type SalamanderObfs = SaltedXor<Blake2b256, 8>;
++
++impl<D: Digest<OutputSize = U32>, const SALT_LEN: usize> SaltedXor<D, SALT_LEN> {
+     pub fn new(key: Vec<u8>) -> Self {
+-        Self { key }
++        Self {
++            key,
++            _digest: PhantomData,
++        }
+     }
+ 
+-    pub fn obfs(&self, sale: &[u8], data: &mut [u8]) {
+-        let mut hasher = Blake2b256::new();
++    fn obfs(&self, salt: &[u8], data: &mut [u8]) {
++        let mut hasher = D::new();
+         hasher.update(&self.key);
+-        hasher.update(sale);
++        hasher.update(salt);
+         let res: [u8; 32] = hasher.finalize().into();
+ 
+         data.iter_mut().enumerate().for_each(|(i, v)| {
+             *v ^= res[i % 32];
+         });
+     }
++}
++
++impl<D, const SALT_LEN: usize> PacketObfs for SaltedXor<D, SALT_LEN>
++where
++    D: Digest<OutputSize = U32> + 'static,
++{
++    fn header_len(&self) -> usize {
++        SALT_LEN
++    }
+ 
+     fn encrypt(&self, data: &[u8]) -> Vec<u8> {
+-        let salt: [u8; 8] = rand::random::<[u8; 8]>();
++        let salt: [u8; SALT_LEN] = rand::random();
+ 
+-        let mut res = Vec::with_capacity(8 + data.len());
++        let mut res = Vec::with_capacity(SALT_LEN + data.len());
+         res.extend_from_slice(&salt);
+         res.extend_from_slice(data);
+-        self.obfs(&salt, &mut res[8..]);
++        self.obfs(&salt, &mut res[SALT_LEN..]);
+ 
+         res
+     }
+ 
+     fn decrypt(&self, data: &mut [u8]) {
+-        assert!(data.len() > 8, "data len must > 8");
+-
+-        let (salt, data) = data.split_at_mut(8);
+-        self.obfs(salt, data);
+-        // data.advance(8); // sadlly IoSliceMut::advance is unstable
++        if let Some((salt, data)) = data.split_at_mut_checked(SALT_LEN) {
++            self.obfs(salt, data);
++        }
+     }
+ }
+ 
+-pub struct Salamander {
++pub struct ObfsSocket<O> {
+     inner: Arc<dyn AsyncUdpSocket>,
+-    obfs: SalamanderObfs,
++    obfs: O,
+ }
+ 
+-impl Salamander {
+-    pub fn new(socket: std::net::UdpSocket, key: Vec<u8>) -> std::io::Result<Self> {
+-        use quinn::Runtime;
+-        let inner = TokioRuntime.wrap_udp_socket(socket)?;
+-
+-        std::io::Result::Ok(Self {
+-            inner,
+-            obfs: SalamanderObfs::new(key),
+-        })
+-    }
+-
+-    pub fn from_abstract(inner: Arc<dyn AsyncUdpSocket>, key: Vec<u8>) -> Self {
+-        Self {
+-            inner,
+-            obfs: SalamanderObfs::new(key),
+-        }
++impl<O> ObfsSocket<O> {
++    pub fn new(inner: Arc<dyn AsyncUdpSocket>, obfs: O) -> Self {
++        Self { inner, obfs }
+     }
+ }
+ 
+-impl std::fmt::Debug for Salamander {
++impl<O> std::fmt::Debug for ObfsSocket<O> {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         self.inner.fmt(f)
+     }
+ }
+ 
+-impl AsyncUdpSocket for Salamander {
++impl<O: PacketObfs> AsyncUdpSocket for ObfsSocket<O> {
+     fn create_io_poller(
+         self: std::sync::Arc<Self>,
+     ) -> std::pin::Pin<Box<dyn quinn::UdpPoller>> {
+@@ -110,6 +120,7 @@ impl AsyncUdpSocket for Salamander {
+     ) -> Poll<std::io::Result<usize>> {
+         let packet_nums = ready!(self.inner.poll_recv(cx, bufs, meta))?;
+ 
++        let header_len = self.obfs.header_len();
+         let mut valid_count = 0;
+ 
+         for i in 0..packet_nums {
+@@ -137,11 +148,10 @@ impl AsyncUdpSocket for Salamander {
+                 continue;
+             }
+ 
+-            // Salamander packets must have at least 8 bytes (salt) + 1 byte
+-            // (data)
+-            if total_len <= 8 || stride <= 8 {
++            // Packets must have at least the header + 1 byte (data)
++            if total_len <= header_len || stride <= header_len {
+                 tracing::debug!(
+-                    "invalid salamander packet: len={}, stride={}, addr={:?}",
++                    "invalid obfuscated packet: len={}, stride={}, addr={:?}",
+                     total_len,
+                     stride,
+                     meta[i].addr
+@@ -151,17 +161,17 @@ impl AsyncUdpSocket for Salamander {
+ 
+             // Fast path: single packet (no GRO, typical on Windows/Mac)
+             if total_len == stride {
+-                // Decrypt and strip the 8-byte salt prefix
++                // Decrypt and strip the header
+                 self.obfs.decrypt(&mut buf[..total_len]);
+-                buf.copy_within(8..total_len, 0);
++                buf.copy_within(header_len..total_len, 0);
+ 
+                 // Compact valid packets to the front
+                 if i != valid_count {
+                     meta[valid_count] = meta[i];
+                     bufs.swap(i, valid_count);
+                 }
+-                meta[valid_count].len = total_len - 8;
+-                meta[valid_count].stride = stride - 8;
++                meta[valid_count].len = total_len - header_len;
++                meta[valid_count].stride = stride - header_len;
+                 valid_count += 1;
+                 continue;
+             }
+@@ -169,14 +179,13 @@ impl AsyncUdpSocket for Salamander {
+             // Slow path: GRO-merged packets (Linux with GRO enabled)
+             // When GRO is enabled, a single buffer may contain multiple
+             // datagrams concatenated together, each of size `stride` (the last
+-            // one may be smaller). Each sub-datagram has its own 8-byte
+-            // salamander salt prefix that must be decrypted and stripped
+-            // independently.
++            // one may be smaller). Each sub-datagram has its own header that
++            // must be decrypted and stripped independently.
+             let mut read_offset = 0;
+             let mut write_offset = 0;
+             while read_offset < total_len {
+                 let seg_len = stride.min(total_len - read_offset);
+-                if seg_len <= 8 {
++                if seg_len <= header_len {
+                     // Remaining segment too small to be valid
+                     break;
+                 }
+@@ -198,7 +207,7 @@ impl AsyncUdpSocket for Salamander {
+                     .decrypt(&mut buf[read_offset..read_offset + seg_len]);
+ 
+                 // Ensure we don't write beyond valid range
+-                let payload_len = seg_len - 8;
++                let payload_len = seg_len - header_len;
+                 if write_offset + payload_len > buf_len {
+                     tracing::error!(
+                         "GRO write out of bounds: write_offset={}, payload_len={}, \
+@@ -210,10 +219,10 @@ impl AsyncUdpSocket for Salamander {
+                     break;
+                 }
+ 
+-                // Copy decrypted payload (skip 8-byte salt) to compacted
++                // Copy decrypted payload (skip the header) to compacted
+                 // position
+                 buf.copy_within(
+-                    read_offset + 8..read_offset + seg_len,
++                    read_offset + header_len..read_offset + seg_len,
+                     write_offset,
+                 );
+ 
+@@ -229,7 +238,7 @@ impl AsyncUdpSocket for Salamander {
+                     bufs.swap(i, valid_count);
+                 }
+                 meta[valid_count].len = write_offset;
+-                meta[valid_count].stride = stride - 8;
++                meta[valid_count].stride = stride - header_len;
+                 valid_count += 1;
+             }
+         }
+@@ -244,6 +253,11 @@ impl AsyncUdpSocket for Salamander {
+     fn may_fragment(&self) -> bool {
+         self.inner.may_fragment()
+     }
++
++    /// Without it, quinn's buffers are too small for GRO-merged packets.
++    fn max_receive_segments(&self) -> usize {
++        self.inner.max_receive_segments()
++    }
+ }
+ 
+ #[test]
+diff --git a/clash-lib/src/proxy/hysteria2/udp_hop.rs b/clash-lib/src/proxy/hysteria2/udp_hop.rs
+index ac61d6a..f833d74 100644
+--- a/clash-lib/src/proxy/hysteria2/udp_hop.rs
++++ b/clash-lib/src/proxy/hysteria2/udp_hop.rs
+@@ -48,7 +48,7 @@ impl UdpPoller for UdpHopPoller {
+     }
+ }
+ 
+-/// A UDP socket hopper for Hysteria 2.
++/// A UDP socket hopper for Hysteria.
+ /// Periodically hops to a new UDP port according to the specified interval,
+ /// while draining in-flight packets from the previous socket.
+ ///
+@@ -197,7 +197,7 @@ impl UdpHop {
+                 tracing::debug!(
+                     from = state.cur_port,
+                     to = new_port,
+-                    "hysteria2 udp hop to new port"
++                    "hysteria udp hop to new port"
+                 );
+                 state.prev_conn = Some(state.cur_conn.clone());
+                 let drain_duration =
+@@ -213,7 +213,7 @@ impl UdpHop {
+             }
+             Err(e) => {
+                 tracing::error!(
+-                    "hysteria2 failed to create socket for hopping: {}",
++                    "hysteria failed to create socket for hopping: {}",
+                     e
+                 );
+                 // Retry soon, without busy-looping.
+diff --git a/clash-lib/src/proxy/mod.rs b/clash-lib/src/proxy/mod.rs
+index d0b082e..9cc1ea5 100644
+--- a/clash-lib/src/proxy/mod.rs
++++ b/clash-lib/src/proxy/mod.rs
+@@ -50,6 +50,7 @@ mod dns_hijack;
+ 
+ pub mod anytls;
+ pub mod converters;
++pub mod hysteria;
+ pub mod hysteria2;
+ mod quic_offload;
+ #[cfg(feature = "shadowquic")]
+@@ -239,6 +240,7 @@ pub enum OutboundType {
+     Tuic,
+     Naive,
+     Socks5,
++    Hysteria,
+     Hysteria2,
+     Ssh,
+     Tailscale,
+@@ -284,6 +286,7 @@ impl Display for OutboundType {
+             OutboundType::Tuic => write!(f, "Tuic"),
+             OutboundType::Naive => write!(f, "Naive"),
+             OutboundType::Socks5 => write!(f, "Socks5"),
++            OutboundType::Hysteria => write!(f, "Hysteria"),
+             OutboundType::Hysteria2 => write!(f, "Hysteria2"),
+             OutboundType::Ssh => write!(f, "ssh"),
+             OutboundType::Tailscale => write!(f, "Tailscale"),
+diff --git a/clash-lib/tests/api_tests.rs b/clash-lib/tests/api_tests.rs
+index fa54aac..e852c22 100644
+--- a/clash-lib/tests/api_tests.rs
++++ b/clash-lib/tests/api_tests.rs
+@@ -2681,6 +2681,21 @@ async fn test_proxy_and_rule_json() -> anyhow::Result<()> {
+             "type: naive, username: HIDDEN, password: HIDDEN, udp: true",
+             json!({ "server": "192.0.2.1", "port": 1, "quic": false }),
+         ),
++        (
++            "hysteria-all",
++            "Hysteria",
++            true,
++            "type: hysteria, auth-str: HIDDEN, up: 1, down: 1, sni: example.test, \
++             skip-cert-verify: true, obfs: HIDDEN, alpn: [h3]",
++            json!({
++                "server": "192.0.2.1",
++                "port": 1,
++                "sni": "example.test",
++                "skip-cert-verify": true,
++                "obfs": "xplus",
++                "alpn": ["h3"],
++            }),
++        ),
+         (
+             "hysteria2",
+             "Hysteria2",
