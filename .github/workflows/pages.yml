@@ -1,4 +1,3 @@
-# TODO(verify T-007): see TODO.md
 # Publishes the landing page in site/ to GitHub Pages.
 # Pages must be set to "GitHub Actions" under Settings > Pages > Source.
 name: Site

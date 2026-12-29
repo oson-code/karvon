@@ -9,6 +9,10 @@ on:
         description: Runner to build on
         required: true
         type: string
+      target:
+        description: Rust target to build for, if it is not the runner's own
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -26,7 +30,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/binaries
-          key: core-${{ inputs.os }}-${{ hashFiles('core.lock.json', 'scripts/build-core.sh', 'rust-toolchain.toml') }}
+          key: core-${{ inputs.os }}${{ inputs.target }}-${{ hashFiles('core.lock.json', 'patches/**', 'scripts/build-core.sh', 'rust-toolchain.toml') }}
       - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake libclang-dev protobuf-compiler
       - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'macOS'
@@ -34,5 +38,9 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
         run: choco install -y nasm protoc && echo "C:\Program Files\NASM" >>"$GITHUB_PATH"
       - if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          KARVON_TARGET: ${{ inputs.target }}
         run: scripts/build-core.sh
-      - run: for core in src-tauri/binaries/karvon-proxy-*; do "$core" --version; done
+      # A foreign engine cannot be expected to start here.
+      - if: inputs.target == ''
+        run: for core in src-tauri/binaries/karvon-proxy-*; do "$core" --version; done

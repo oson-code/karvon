@@ -1,4 +1,7 @@
-# TODO(verify T-007): see TODO.md
+# TODO(verify T-007): the new package workflow has not run
+#   What:      the first installers were built for all six systems, but without the plugins; the workflow was split per system since then and has not run in that form.
+#   Why:       the Intel Mac version is now built on an Apple silicon machine, which is untested.
+#   Done when: every job is green and each of the six systems has an installer that contains the plugins.
 # Builds the installers for every system.
 #   push to main or a manual run: saved with the run for 30 days
 #   tag such as v0.1.0:           also attached to a draft release, for a person to publish
@@ -22,19 +25,12 @@ defaults:
     shell: bash
 
 jobs:
-  core:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
-    uses: ./.github/workflows/core.yml
-    with:
-      os: ${{ matrix.os }}
+  plugins:
+    uses: ./.github/workflows/plugins.yml
 
-  package:
-    needs: core
-    # One system failing should not hide the installers of the others.
-    if: ${{ !cancelled() }}
+  # Each system builds its own engine first, so a slow one does not hold up the others.
+  installer:
+    needs: plugins
     strategy:
       fail-fast: false
       matrix:
@@ -42,46 +38,18 @@ jobs:
           - { os: ubuntu-24.04, name: linux-x64 }
           - { os: ubuntu-24.04-arm, name: linux-arm64 }
           - { os: macos-latest, name: macos-apple-silicon }
-          - { os: macos-15-intel, name: macos-intel }
+          # GitHub's Intel Macs take several times longer to build the engine.
+          - { os: macos-latest, name: macos-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, name: windows-x64 }
           - { os: windows-11-arm, name: windows-arm64 }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src-tauri/binaries
-          key: core-${{ matrix.os }}-${{ hashFiles('core.lock.json', 'scripts/build-core.sh', 'rust-toolchain.toml') }}
-          fail-on-cache-miss: true
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev \
-            libwebkit2gtk-4.1-dev libxdo-dev
-      - run: npm ci
-      - run: npx tauri build
-      - name: Collect the installers
-        run: |
-          mkdir packages
-          find target/release/bundle -maxdepth 2 -type f \
-            \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*-setup.exe' \) \
-            -exec cp {} packages/ \;
-          ls -l packages
-          test -n "$(ls packages)"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: karvon-${{ matrix.name }}
-          path: packages
-          retention-days: 30
-          if-no-files-found: error
+    uses: ./.github/workflows/installer.yml
+    with:
+      os: ${{ matrix.os }}
+      name: ${{ matrix.name }}
+      target: ${{ matrix.target || '' }}
 
   release:
-    needs: package
+    needs: installer
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
