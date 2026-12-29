@@ -4,8 +4,10 @@ A desktop proxy client for macOS, Linux and Windows. It reads Clash configs, and
 [clash-rs](https://github.com/oxi-proxy/clash-rs) as its engine.
 Website: <https://karvon.osoncode.uz/>
 
-> Early development: subscriptions, choosing servers and the system proxy work, but were tried on
-> Linux only so far. TUN is not in the app yet.
+**Download:** <https://karvon.osoncode.uz/#download>, or [all releases](https://github.com/oson-code/karvon/releases).
+
+> Early test version: subscriptions, choosing servers and the system proxy work. They pass automatic
+> tests on all three systems, but nobody has used the Windows app by hand yet. TUN is not in it yet.
 > Open work is listed in [TODO.md](TODO.md).
 
 ## Build on a Mac

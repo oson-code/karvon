@@ -2,15 +2,25 @@
   "language": "O‘zbekcha",
   "meta": {
     "title": "Karvon: macOS, Linux va Windows uchun proksi-klient",
-    "description": "Clash sozlamalarini o‘qiydigan bepul va ochiq kodli proksi-klient. Ishlab chiqilmoqda."
+    "description": "Clash sozlamalarini o‘qiydigan bepul va ochiq kodli proksi-klient. Birinchi sinov versiyasi chiqdi."
   },
   "nav": { "label": "Tillar va bosh sahifa", "skip": "Asosiy qismga o‘tish" },
   "hero": {
     "title": "Har bir ulanish o‘z yo‘lidan boradi",
     "text": "Karvon — macOS, Linux va Windows uchun bepul proksi-klient. U sizda bor Clash sozlamalarini o‘qiydi.",
+    "download": "Yuklab olish",
     "source": "Kodni GitHub’da ko‘rish",
     "road": "Hozir nima ishlaydi",
-    "status": "Karvon hali ishlab chiqilmoqda. Yuklab olish uchun versiya hozircha yo‘q."
+    "status": "Bu dastlabki sinov versiyasi. Unda TUN hali yo‘q."
+  },
+  "download": {
+    "title": "Yuklab olish: Karvon",
+    "text": "Bu dastlabki sinov versiyasi brauzerlar va tizim proksisiga amal qiladigan boshqa dasturlar uchun ishlaydi. Barcha dasturlarni qamrab oladigan TUN keyinroq qo‘shiladi.",
+    "processors": { "apple": "Apple protsessori (M1 va yangiroq)", "intel": "Intel protsessori", "x64": "Intel yoki AMD", "arm": "ARM" },
+    "macos": "Dastur hali Apple’da ro‘yxatdan o‘tmagan, shuning uchun macOS uni birinchi marta ochishga to‘sqinlik qiladi. System Settings → Privacy & Security bo‘limida ruxsat bering.",
+    "windows": "Windows nashriyotchi noma’lum deb ogohlantirishi mumkin. “More info”, keyin “Run anyway” tugmasini bosing.",
+    "linux": "Ubuntu 24.04, Debian 13, Fedora 45 va yangiroqlarida ishlaydi.",
+    "notes": "Versiya haqida va nazorat summalari"
   },
   "rules": {
     "title": "Trafik yo‘lini sizning qoidalaringiz belgilaydi",
@@ -24,7 +34,7 @@
     "tun": { "title": "TUN", "text": "Barcha dasturlarni qamrab oladi, jumladan proksi sozlamalariga qaramaydigan o‘yinlar va terminal dasturlarini ham." }
   },
   "road": {
-    "title": "Birinchi versiyagacha bo‘lgan yo‘l",
+    "title": "Birinchi barqaror versiyagacha bo‘lgan yo‘l",
     "text": "Bekatni faqat sinovdan o‘tkazgandan keyin “tayyor” deb belgilaymiz.",
     "done": "Tayyor",
     "now": "Biz shu yerdamiz",
@@ -35,7 +45,7 @@
       "tun": { "title": "Barcha tizimlarda TUN", "text": "Butun trafikni qamrab olish va nosozlikdan keyin tarmoqni to‘liq tiklash." },
       "insight": { "title": "Hammasi ko‘z oldingizda", "text": "Jonli ulanishlar va trafik, qoidalar, jurnal va sozlamalar muharriri." },
       "protocols": { "title": "Yana protokollar", "text": "HTTP, Hysteria 1, ShadowsocksR, Snell va Mieru." },
-      "release": { "title": "Birinchi versiya", "text": "O‘zi yangilanadigan, imzolangan o‘rnatuvchilar." }
+      "release": { "title": "Birinchi barqaror versiya", "text": "O‘zi yangilanadigan, imzolangan o‘rnatuvchilar." }
     }
   },
   "protocols": { "title": "Protokollar" },

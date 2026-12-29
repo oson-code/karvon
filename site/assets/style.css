@@ -56,8 +56,22 @@ h1 { font-size: clamp(2.1rem, 6.2vw, 4.4rem); max-width: 15ch; }
 .packets { stroke: var(--amber); stroke-width: 5; stroke-dasharray: 1 46; }
 .knot { fill: var(--amber); }
 
+/* Downloads: a row for each processor, a link for each format. */
+.download { background: var(--night); }
+.systems { display: grid; grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr)); gap: 1.25rem; margin-top: 2.75rem; }
+.system { display: flex; flex-direction: column; padding: 1.5rem; border-radius: 14px; background: var(--teal); }
+.system h3 { font-family: var(--display); font-weight: 600; }
+.system ul { display: grid; gap: 1rem; margin: 1.1rem 0 1.4rem; padding: 0; list-style: none; }
+.system li { display: grid; gap: 0.45rem; }
+.systems + .intro { margin-top: 2rem; }
+.system p { margin-top: auto; font-size: 0.95rem; }
+.files { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.files a { padding: 0.45rem 0.9rem; border-radius: 8px; background: var(--amber); color: #2a1a02; font-weight: 650; text-decoration: none; }
+.files a:hover { background: #ffbd66; }
+
 /* Rules: one line per connection, drawn as a route from a site to its exit. */
 .rules { background: var(--night); }
+.download + .rules .wrap { padding-top: 0; }
 .routes { display: grid; gap: 1rem; margin-top: 2.75rem; }
 .route { --line: var(--amber); display: grid; grid-template-columns: minmax(11rem, 1fr) minmax(12rem, 1.6fr) minmax(10rem, 1fr); align-items: center; gap: 1rem; }
 .route > code, .route > strong { padding: 0.8rem 1rem; border-radius: 10px; background: var(--teal); }

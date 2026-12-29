@@ -27,7 +27,8 @@
         <h1>{{hero.title}}</h1>
         <p class="lead">{{hero.text}}</p>
         <div class="actions">
-          <a class="button" href="https://github.com/oson-code/karvon">{{hero.source}}</a>
+          <a class="button" href="#download">{{hero.download}}</a>
+          <a class="link" href="https://github.com/oson-code/karvon">{{hero.source}}</a>
           <a class="link" href="#road">{{hero.road}}</a>
         </div>
         <p class="status">{{hero.status}}</p>
@@ -36,6 +37,17 @@
     </header>
 
     <main id="main">
+      <section class="download" id="download" aria-labelledby="download-title">
+        <div class="wrap">
+          <h2 id="download-title">{{download.title}} {{RELEASE}}</h2>
+          <p class="intro">{{download.text}}</p>
+          <div class="systems">
+            {{DOWNLOADS}}
+          </div>
+          <p class="intro"><a href="{{RELEASE_PAGE}}">{{download.notes}}</a></p>
+        </div>
+      </section>
+
       <section class="rules" aria-labelledby="rules-title">
         <div class="wrap">
           <h2 id="rules-title">{{rules.title}}</h2>

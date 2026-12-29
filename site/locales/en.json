@@ -2,15 +2,25 @@
   "language": "English",
   "meta": {
     "title": "Karvon: a proxy client for macOS, Linux and Windows",
-    "description": "A free, open source desktop proxy client that reads your Clash configs. In development."
+    "description": "A free, open source desktop proxy client that reads your Clash configs. The first test version is out."
   },
   "nav": { "label": "Languages and home", "skip": "Skip to content" },
   "hero": {
     "title": "Every connection takes the right road",
     "text": "Karvon is a free desktop proxy client for macOS, Linux and Windows. It reads the Clash configs you already have.",
+    "download": "Download",
     "source": "View the source on GitHub",
     "road": "See what works today",
-    "status": "Karvon is in development. There is no release to download yet."
+    "status": "This is an early test version. TUN is not in it yet."
+  },
+  "download": {
+    "title": "Download Karvon",
+    "text": "This early test version covers browsers and other apps that follow the system proxy. TUN, which covers every app, comes later.",
+    "processors": { "apple": "Apple chip (M1 or newer)", "intel": "Intel chip", "x64": "Intel or AMD", "arm": "ARM" },
+    "macos": "macOS blocks the first start, because the app is not registered with Apple yet. Allow it under System Settings → Privacy & Security.",
+    "windows": "Windows may say that the publisher is unknown. Choose “More info”, then “Run anyway”.",
+    "linux": "Works on Ubuntu 24.04, Debian 13, Fedora 45 and newer.",
+    "notes": "Release notes and checksums"
   },
   "rules": {
     "title": "Your rules decide where traffic goes",
@@ -24,7 +34,7 @@
     "tun": { "title": "TUN", "text": "Covers every app, including games and command line tools that ignore proxy settings." }
   },
   "road": {
-    "title": "The road to the first release",
+    "title": "The road to the first stable release",
     "text": "We only mark a stop as done after testing it.",
     "done": "Done",
     "now": "We are here",
@@ -35,7 +45,7 @@
       "tun": { "title": "TUN on every system", "text": "Capture all traffic, and restore the network cleanly if anything crashes." },
       "insight": { "title": "See what is happening", "text": "Live connections and traffic, rules, logs, and a config editor." },
       "protocols": { "title": "More protocols", "text": "HTTP, Hysteria 1, ShadowsocksR, Snell and Mieru." },
-      "release": { "title": "First release", "text": "Signed installers that update themselves." }
+      "release": { "title": "First stable release", "text": "Signed installers that update themselves." }
     }
   },
   "protocols": { "title": "Protocols" },
