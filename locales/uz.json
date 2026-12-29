@@ -1,0 +1,13 @@
+{
+  "language": "O‘zbekcha",
+  "menu": { "home": "Bosh sahifa" },
+  "home": { "engine": "Yadro", "engineError": "Yadro ishga tushmadi", "language": "Til" },
+  "status": {
+    "title": "Holat",
+    "off": "O‘chiq",
+    "proxy": "Tizim proksisi yoqilgan",
+    "tun": "TUN yoqilgan",
+    "problem": "Muammo yuz berdi"
+  },
+  "tray": { "open": "Karvonni ochish", "quit": "Chiqish" }
+}

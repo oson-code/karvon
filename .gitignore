@@ -1,0 +1,11 @@
+/.cache/
+/target/
+/dist/
+/site/dist/
+node_modules/
+/src-tauri/binaries/
+/src-tauri/gen/
+*.log
+.env
+.env.*
+!.env.example

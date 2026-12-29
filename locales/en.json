@@ -1,0 +1,13 @@
+{
+  "language": "English",
+  "menu": { "home": "Home" },
+  "home": { "engine": "Engine", "engineError": "The engine did not start", "language": "Language" },
+  "status": {
+    "title": "Status",
+    "off": "Off",
+    "proxy": "System proxy is on",
+    "tun": "TUN is on",
+    "problem": "There is a problem"
+  },
+  "tray": { "open": "Open Karvon", "quit": "Quit" }
+}

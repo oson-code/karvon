@@ -1,0 +1,17 @@
+{
+  "name": "clash-rs",
+  "repository": "https://github.com/oxi-proxy/clash-rs",
+  "version": "0.14.1",
+  "commit": "04a85af4e0dd3c972e1aa5895818a76d06713e07",
+  "features": [
+    "shadowsocks",
+    "tuic",
+    "ssh",
+    "shadowquic",
+    "wireguard",
+    "tailscale",
+    "clash-lib/zero_copy",
+    "tun",
+    "plugin"
+  ]
+}
