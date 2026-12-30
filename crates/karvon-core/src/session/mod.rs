@@ -242,7 +242,7 @@ impl Session {
         self.ask(Action::TunOff).await
     }
 
-    /// Installs or updates the privileged helper. The system asks for an administrator's password.
+    /// Installs or updates the privileged helper. The system asks an administrator for permission.
     ///
     /// # Errors
     ///
@@ -252,7 +252,7 @@ impl Session {
         Ok(self.helper.install().await?)
     }
 
-    /// Removes the privileged helper. The system asks for an administrator's password.
+    /// Removes the privileged helper. The system asks an administrator for permission.
     ///
     /// # Errors
     ///

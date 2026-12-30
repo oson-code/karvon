@@ -8,7 +8,7 @@ Website: <https://karvon.osoncode.uz/>
 
 > Early test version: subscriptions, choosing servers and the system proxy work. They pass automatic
 > tests on all three systems, but nobody has used the Windows app by hand yet. TUN is not in 0.1.0;
-> the source has it for Linux and macOS.
+> the source has it for all three systems.
 > Open work is listed in [TODO.md](TODO.md).
 
 ## Build on a Mac
@@ -49,17 +49,19 @@ scripts/dev.sh npx tauri build --debug --no-bundle
 target/debug/karvon                           # needs WebKitGTK 4.1 on your system
 ```
 
-## TUN on Linux and macOS
+## TUN
 
 TUN needs administrator rights, and the app has none. The first time you turn TUN on, the app asks
 before it installs a helper, a small system service. It only obeys the user who installed it, and
 runs the engine only while the app is connected; if the app ends or crashes, the network goes back to
-normal. Settings has a button that deletes it. On Linux, removing the package deletes it too.
+normal. Settings has a button that deletes it. Except on macOS, it is also deleted together with the
+app.
 
 | System | Where the helper is | What it needs |
 |---|---|---|
 | Linux | `/usr/local/libexec/karvon` | systemd, and `pkexec` or `run0` to ask for the password |
 | macOS | `/Library/PrivilegedHelperTools/karvon` | Nothing. Delete it in Settings before you delete the app |
+| Windows | `C:\Program Files\Karvon Helper` | Nothing. Windows asks for permission instead of a password |
 
 ## Packages
 
@@ -82,7 +84,8 @@ scripts/proofs/tun-linux.sh                   # the engine's TUN, in a container
 scripts/dev.sh cargo build -p karvon-service -p karvon-core --bins --example session
 docker build -t karvon-tun-test docker/tun-test
 scripts/proofs/tun-app-linux.sh               # TUN as the app uses it: helper, DNS, another VPN, crashes
-                                              # tun-app-macos.sh does the same on GitHub's Macs
+                                              # tun-app-macos.sh and tun-app-windows.sh do the
+                                              # same on GitHub's machines
 docker build -t karvon-desktop-test docker/desktop-test
 scripts/proofs/desktop-linux.sh               # the debug app, used like a person would; screenshots in .cache/desktop
 ```

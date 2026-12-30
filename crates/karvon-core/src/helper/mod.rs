@@ -52,7 +52,7 @@ pub struct Helper {
 
 impl Helper {
     /// Whether this system has TUN at all.
-    pub const IS_SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
+    pub const IS_SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
 
     /// Checks that the helper is there and can be used.
     ///
@@ -75,9 +75,14 @@ impl Helper {
         if !Self::IS_SUPPORTED {
             return Err(HelperError::Unsupported);
         }
-        let mut stream = karvon_protocol::connect(&self.address)
-            .await
-            .map_err(HelperError::Missing)?;
+        let mut stream = match karvon_protocol::connect(&self.address).await {
+            Ok(stream) => stream,
+            // Windows itself keeps other users out.
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                return Err(HelperError::Foreign);
+            }
+            Err(error) => return Err(HelperError::Missing(error)),
+        };
         let greeting = time::timeout(GREETING_LIMIT, read(&mut stream)).await;
         match greeting.map_err(io::Error::from)?? {
             Greeting::Welcome { version } if version == VERSION => Ok(stream),

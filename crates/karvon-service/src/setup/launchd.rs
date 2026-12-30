@@ -1,8 +1,9 @@
-use std::{fs, path::Path, process::Command, thread, time::Duration};
+use std::{fs, io, path::Path, process::Command, thread, time::Duration};
 
 use anyhow::{Context as _, bail};
 
-use super::{HELPER, PROGRAMS, describe, manage};
+use super::{Folders, describe, manage};
+use crate::system::Owner;
 
 const LABEL: &str = "io.github.oson-code.karvon.helper";
 const TARGET: &str = "system/io.github.oson-code.karvon.helper";
@@ -13,6 +14,14 @@ const PAUSE: Duration = Duration::from_millis(100);
 /// How often to look whether the old helper is gone. It needs a moment to restore the network.
 const LOOKS: u32 = 100;
 
+#[expect(clippy::unnecessary_wraps, reason = "other systems can fail here")]
+pub(super) fn folders() -> io::Result<Folders> {
+    Ok(Folders {
+        programs: "/Library/PrivilegedHelperTools/karvon".into(),
+        state: "/Library/Application Support/Karvon".into(),
+    })
+}
+
 #[expect(
     clippy::unnecessary_wraps,
     reason = "other systems can lack what the helper needs"
@@ -22,7 +31,7 @@ pub(super) fn check() -> anyhow::Result<()> {
 }
 
 /// Stops the helper and waits until it is gone: macOS refuses a new one until then.
-pub(super) fn stop() -> anyhow::Result<()> {
+pub(super) fn stop(_: &Folders) -> anyhow::Result<()> {
     if !is_loaded() {
         return Ok(());
     }
@@ -37,15 +46,16 @@ pub(super) fn stop() -> anyhow::Result<()> {
     bail!("the old helper does not stop")
 }
 
-pub(super) fn start(owner: u32) -> anyhow::Result<()> {
-    describe(FILE, &daemon(owner)).context("describing the service to macOS")?;
+pub(super) fn start(owner: &Owner, folders: &Folders) -> anyhow::Result<()> {
+    describe(Path::new(FILE), &daemon(owner, folders))
+        .context("describing the service to macOS")?;
     // It stays switched off otherwise if someone did that in the system's settings.
     manage(LAUNCHCTL, &["enable", TARGET])?;
     manage(LAUNCHCTL, &["bootstrap", "system", FILE])
 }
 
-pub(super) fn remove() -> anyhow::Result<()> {
-    stop()?;
+pub(super) fn remove(folders: &Folders) -> anyhow::Result<()> {
+    stop(folders)?;
     if Path::new(FILE).exists() {
         fs::remove_file(FILE)?;
     }
@@ -58,7 +68,9 @@ fn is_loaded() -> bool {
 }
 
 /// The service. macOS starts it again at once if it ends, so that it can clean up.
-fn daemon(owner: u32) -> String {
+fn daemon(owner: &Owner, folders: &Folders) -> String {
+    let helper = folders.helper();
+    let helper = helper.display();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -68,7 +80,7 @@ fn daemon(owner: u32) -> String {
   <string>{LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{PROGRAMS}/{HELPER}</string>
+    <string>{helper}</string>
     <string>run</string>
     <string>--owner</string>
     <string>{owner}</string>

@@ -24,7 +24,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[must_use]
 pub fn address() -> &'static Path {
     Path::new(if cfg!(windows) {
-        r"\\.\pipe\karvon-helper"
+        // Windows lets only administrators open pipes with this start, so the helper is real.
+        r"\\.\pipe\ProtectedPrefix\Administrators\karvon-helper"
     } else if cfg!(target_os = "macos") {
         "/var/run/karvon/helper.sock"
     } else {

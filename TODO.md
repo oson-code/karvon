@@ -8,12 +8,12 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 
 ## Open
 
-### T-001 — TUN does not work on Windows
-- **Kind:** task
-- **Where:** `crates/karvon-service/src/main.rs` (`main`)
-- **What:** the helper has no way to install itself, listen and set DNS there.
-- **Why:** only programs that follow the system proxy go through Karvon.
-- **Done when:** TUN can be turned on in the app on Windows, and the network works after the engine, the helper or the app is killed.
+### T-001 — TUN has never run on Windows
+- **Kind:** verify
+- **Where:** none — `scripts/proofs/tun-app-windows.sh` needs a Windows machine of GitHub
+- **What:** the helper for Windows compiles, but no part of it has run yet.
+- **Why:** TUN may not turn on, or may leave the network broken.
+- **Done when:** `scripts/proofs/tun-app-windows.sh` passes on GitHub.
 - **Raised:** 2026-12-29
 
 ### T-002 — our engine changes are not offered to clash-rs
@@ -61,7 +61,7 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 - **Where:** none — needs a person or a screen on Windows
 - **What:** the window, the tray menu, closing and shutting down were tried on Linux only; for Windows they compile and pass the unit tests.
 - **Why:** the tray menu is built differently there, and a missed shutdown would leave the system proxy on.
-- **Done when:** every step of `scripts/proofs/desktop-linux.sh` was tried by hand on Windows, plus shutting down with the system proxy on.
+- **Done when:** every step of `scripts/proofs/desktop-linux.sh` was tried by hand on Windows, plus turning TUN on, which shows Windows' question for permission, uninstalling the app, and shutting down with the system proxy on.
 - **Raised:** 2026-12-29
 
 ### T-015 — lists of share links are not read

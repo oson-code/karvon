@@ -2,17 +2,19 @@
 
 use std::{collections::BTreeMap, io, sync::Arc, time::Duration};
 
-use karvon_engine::{Controller, RunningEngine, Sidecar, StartError};
+use anyhow::Context as _;
+use karvon_engine::{Controller, RunningEngine, Sidecar, StartError, plugins};
 use karvon_protocol::{Event, Failure, Greeting, Question, Reply, Request, VERSION, read, write};
 use tokio::{
     io::{AsyncRead, AsyncReadExt as _, AsyncWrite},
-    net::{UnixListener, UnixStream},
     sync::{Mutex, watch},
     time,
 };
 
 use crate::{
     network::{self, EngineDns},
+    setup::Folders,
+    system::{self, Listener, Owner, Stream},
     vet,
 };
 
@@ -25,11 +27,37 @@ const TURN_LIMIT: Duration = Duration::from_secs(8);
 /// The slowest request is a latency test, which has a shorter limit of its own.
 const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
+/// How long the engine may take to stop when the system shuts down.
+const CLOSE_LIMIT: Duration = Duration::from_secs(5);
+
+/// Answers the app of `owner` until `asked_to_stop` is done, then stops the engine.
+pub(crate) async fn run(
+    owner: Owner,
+    asked_to_stop: impl Future<Output = ()>,
+) -> anyhow::Result<()> {
+    let folders = Folders::find().context("finding the helper's folders")?;
+    let work_dir = folders.state.join("engine");
+    // This also stops an engine that a crashed helper left behind.
+    let sidecar = Sidecar::new(folders.engine(), &work_dir).context("preparing the engine")?;
+    let plugins = plugins::install(&folders.plugins(), &work_dir).context("copying the plugins")?;
+    network::clean_up().await;
+    let address = karvon_protocol::address();
+    let listener = Listener::open(address, &owner).context("opening the connection")?;
+    let server = Arc::new(Server::new(owner, sidecar, plugins));
+    tokio::select! {
+        () = Arc::clone(&server).serve(listener) => {}
+        () = asked_to_stop => {}
+    }
+    // Whatever is left then ends with the service.
+    let _ = time::timeout(CLOSE_LIMIT, server.close()).await;
+    Ok(())
+}
+
 /// Runs the engine for one user.
 #[derive(Debug)]
-pub(crate) struct Server {
+struct Server {
     /// The only user it listens to.
-    owner: u32,
+    owner: Owner,
     sidecar: Sidecar,
     /// The helper's own plugins, by node type.
     plugins: BTreeMap<String, String>,
@@ -40,7 +68,7 @@ pub(crate) struct Server {
 }
 
 impl Server {
-    pub(crate) fn new(owner: u32, sidecar: Sidecar, plugins: BTreeMap<String, String>) -> Self {
+    fn new(owner: Owner, sidecar: Sidecar, plugins: BTreeMap<String, String>) -> Self {
         Self {
             owner,
             sidecar,
@@ -52,10 +80,10 @@ impl Server {
     }
 
     /// Answers every connection until [`Self::close`] is called.
-    pub(crate) async fn serve(self: Arc<Self>, listener: UnixListener) {
+    async fn serve(self: Arc<Self>, listener: Listener) {
         loop {
             let stream = tokio::select! {
-                connection = listener.accept() => connection.map(|(stream, _)| stream),
+                stream = listener.accept() => stream,
                 () = self.closed() => return,
             };
             match stream {
@@ -73,7 +101,7 @@ impl Server {
     }
 
     /// Stops the engine and waits until it is gone.
-    pub(crate) async fn close(&self) {
+    async fn close(&self) {
         self.closing.send_replace(true);
         let _ = self.turn.lock().await;
     }
@@ -84,8 +112,8 @@ impl Server {
         let _ = closing.wait_for(|closing| *closing).await;
     }
 
-    async fn answer(&self, mut stream: UnixStream) -> io::Result<()> {
-        if stream.peer_cred()?.uid() != self.owner {
+    async fn answer(&self, mut stream: Stream) -> io::Result<()> {
+        if !system::is_from(&stream, &self.owner)? {
             return write(&mut stream, &Greeting::Stranger).await;
         }
         let version = VERSION.to_owned();
@@ -98,7 +126,7 @@ impl Server {
 
     // --- the engine ------------------------------------------------------------------------------
 
-    async fn run(&self, mut stream: UnixStream, config: &str, port: u16) -> io::Result<()> {
+    async fn run(&self, mut stream: Stream, config: &str, port: u16) -> io::Result<()> {
         let Ok(_turn) = time::timeout(TURN_LIMIT, self.turn.lock()).await else {
             return fail(&mut stream, Failure::Busy, "another engine runs").await;
         };
@@ -142,7 +170,7 @@ impl Server {
     }
 
     /// Waits until the engine ends or is not wanted any more, and says which it was.
-    async fn keep(&self, mut engine: RunningEngine, stream: &mut UnixStream) -> Event {
+    async fn keep(&self, mut engine: RunningEngine, stream: &mut Stream) -> Event {
         let controller = engine.controller().clone();
         self.running.send_replace(Some(controller));
         // If the client is gone already, the next line notices.

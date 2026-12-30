@@ -32,7 +32,7 @@
     "present": "Installed",
     "absent": "Not installed",
     "confirmRemove": "TUN does not work without the helper. Delete it?",
-    "password": "Your system asks for an administrator's password.",
+    "password": "Your system asks an administrator for permission.",
     "install": {
       "title": "Install the TUN helper?",
       "text": "To send the traffic of every app through Karvon, a small helper has to run with administrator rights. You install it once, and can delete it in Settings at any time."

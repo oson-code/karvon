@@ -56,7 +56,7 @@ jobs:
           # Linux has no desktop here; scripts/proofs/system-proxy.sh covers it.
           KARVON_TEST_SYSTEM_PROXY: ${{ runner.os == 'Linux' && '0' || '1' }}
       # It changes the network of the machine, so it comes last.
-      - if: runner.os == 'macOS'
+      - if: runner.os != 'Linux'
         run: |
           cargo build -p karvon-service -p karvon-core --bins --example session
-          scripts/proofs/tun-app-macos.sh
+          scripts/proofs/tun-app-${{ runner.os == 'macOS' && 'macos' || 'windows' }}.sh

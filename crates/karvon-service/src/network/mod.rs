@@ -4,8 +4,10 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(windows)]
+mod windows;
 
-use std::process::Stdio;
+use std::{ffi::OsStr, process::Stdio};
 
 use tokio::process::Command;
 
@@ -13,9 +15,11 @@ use tokio::process::Command;
 pub(crate) use linux::{EngineDns, clean_up};
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{EngineDns, clean_up};
+#[cfg(windows)]
+pub(crate) use windows::{EngineDns, clean_up};
 
 /// Runs a program that may be missing, and whose failure changes nothing.
-async fn succeeds(program: &str, args: &[&str]) -> bool {
+async fn succeeds(program: impl AsRef<OsStr>, args: &[&str]) -> bool {
     let status = Command::new(program)
         .args(args)
         .stdin(Stdio::null())

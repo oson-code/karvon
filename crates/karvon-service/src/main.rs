@@ -3,30 +3,40 @@
 //! The app itself has no more rights than its user. It connects to this service, which checks who
 //! is asking and what the engine is asked to do.
 
-// TODO(task T-001): TUN does not work on Windows
-//   What:      the helper has no way to install itself, listen and set DNS there.
-//   Why:       only programs that follow the system proxy go through Karvon.
-//   Done when: TUN can be turned on in the app on Windows, and the network works after the engine,
-//              the helper or the app is killed.
-#[cfg(unix)]
 mod network;
-#[cfg(unix)]
 mod server;
-#[cfg(unix)]
 mod setup;
-#[cfg(unix)]
 mod tun;
 #[cfg(unix)]
 mod unix;
-#[cfg(unix)]
 mod vet;
+#[cfg(windows)]
+mod windows;
+
+use std::path::Path;
+
+use anyhow::bail;
 
 #[cfg(unix)]
-fn main() -> anyhow::Result<()> {
-    unix::main()
-}
+use unix as system;
+#[cfg(windows)]
+use windows as system;
 
-#[cfg(not(unix))]
+const USAGE: &str = "usage:
+  karvon-service install --owner <user id> --plugins <folder>
+  karvon-service uninstall
+  karvon-service run --owner <user id>";
+
 fn main() -> anyhow::Result<()> {
-    anyhow::bail!("the helper does not support this system yet")
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    system::check_rights()?;
+    match args.as_slice() {
+        ["install", "--owner", owner, "--plugins", plugins] => {
+            setup::install(&owner.parse()?, Path::new(plugins))
+        }
+        ["uninstall"] => setup::uninstall(),
+        ["run", "--owner", owner] => system::run(owner.parse()?),
+        _ => bail!(USAGE),
+    }
 }

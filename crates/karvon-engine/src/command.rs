@@ -3,6 +3,11 @@ use std::{
     process::Command,
 };
 
+/// Only the user of the engine and the system may use its pipe. An engine of the system itself
+/// would let every user in otherwise.
+#[cfg(windows)]
+const PIPE_ACCESS: &str = "D:P(A;;GRGW;;;OW)(A;;GRGW;;;SY)";
+
 /// Describes how to launch the engine for one working directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineCommand {
@@ -25,6 +30,8 @@ impl EngineCommand {
     pub fn run(&self, config: &Path, controller: &Path) -> Command {
         let mut command = self.base(config);
         command.arg("--controller-ipc").arg(controller);
+        #[cfg(windows)]
+        command.args(["--controller-pipe-sddl", PIPE_ACCESS]);
         command
     }
 
@@ -86,7 +93,7 @@ mod tests {
             .run(Path::new("config.yaml"), Path::new("/run/karvon.sock"));
 
         assert_eq!(
-            args(&command),
+            args(&command)[..6],
             [
                 "--directory",
                 "/data",
@@ -96,6 +103,11 @@ mod tests {
                 "/run/karvon.sock"
             ]
         );
+        #[cfg(windows)]
+        let pipe_access = ["--controller-pipe-sddl", PIPE_ACCESS];
+        #[cfg(not(windows))]
+        let pipe_access: [&str; 0] = [];
+        assert_eq!(args(&command)[6..], pipe_access);
     }
 
     #[test]

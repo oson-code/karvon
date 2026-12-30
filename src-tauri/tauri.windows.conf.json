@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "bash scripts/build-helper.sh && npm run build"
+  },
+  "bundle": {
+    "externalBin": [
+      "binaries/karvon-proxy",
+      "binaries/karvon-service"
+    ],
+    "windows": {
+      "nsis": { "installerHooks": "windows/hooks.nsh" }
+    }
+  }
+}

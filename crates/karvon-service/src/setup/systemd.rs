@@ -1,12 +1,21 @@
-use std::{fs, path::Path};
+use std::{fs, io, path::Path};
 
 use anyhow::{Context as _, ensure};
 
-use super::{HELPER, PROGRAMS, describe, manage};
+use super::{Folders, describe, manage};
+use crate::system::Owner;
 
 const UNIT: &str = "karvon.service";
 const UNIT_FILE: &str = "/etc/systemd/system/karvon.service";
 const SYSTEMCTL: &str = "systemctl";
+
+#[expect(clippy::unnecessary_wraps, reason = "other systems can fail here")]
+pub(super) fn folders() -> io::Result<Folders> {
+    Ok(Folders {
+        programs: "/usr/local/libexec/karvon".into(),
+        state: "/var/lib/karvon".into(),
+    })
+}
 
 pub(super) fn check() -> anyhow::Result<()> {
     ensure!(
@@ -16,20 +25,21 @@ pub(super) fn check() -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn stop() -> anyhow::Result<()> {
+pub(super) fn stop(_: &Folders) -> anyhow::Result<()> {
     if Path::new(UNIT_FILE).exists() {
         manage(SYSTEMCTL, &["stop", UNIT])?;
     }
     Ok(())
 }
 
-pub(super) fn start(owner: u32) -> anyhow::Result<()> {
-    describe(UNIT_FILE, &unit(owner)).context("describing the service to systemd")?;
+pub(super) fn start(owner: &Owner, folders: &Folders) -> anyhow::Result<()> {
+    describe(Path::new(UNIT_FILE), &unit(owner, folders))
+        .context("describing the service to systemd")?;
     manage(SYSTEMCTL, &["daemon-reload"])?;
     manage(SYSTEMCTL, &["enable", "--now", UNIT])
 }
 
-pub(super) fn remove() -> anyhow::Result<()> {
+pub(super) fn remove(_: &Folders) -> anyhow::Result<()> {
     if Path::new(UNIT_FILE).exists() {
         manage(SYSTEMCTL, &["disable", "--now", UNIT])?;
         fs::remove_file(UNIT_FILE)?;
@@ -40,7 +50,9 @@ pub(super) fn remove() -> anyhow::Result<()> {
 
 /// The service, with no more rights than TUN needs: the network, and the names of programs for
 /// rules about them.
-fn unit(owner: u32) -> String {
+fn unit(owner: &Owner, folders: &Folders) -> String {
+    let helper = folders.helper();
+    let helper = helper.display();
     format!(
         "[Unit]
 Description=Karvon network helper
@@ -48,7 +60,7 @@ Documentation=https://karvon.osoncode.uz/
 After=network.target
 
 [Service]
-ExecStart={PROGRAMS}/{HELPER} run --owner {owner}
+ExecStart={helper} run --owner {owner}
 Restart=on-failure
 RuntimeDirectory=karvon
 StateDirectory=karvon

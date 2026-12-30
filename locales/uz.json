@@ -32,7 +32,7 @@
     "present": "O‘rnatilgan",
     "absent": "O‘rnatilmagan",
     "confirmRemove": "TUN yordamchisiz ishlamaydi. O‘chirilsinmi?",
-    "password": "Tizim administrator parolini so‘raydi.",
+    "password": "Tizim administrator ruxsatini so‘raydi.",
     "install": {
       "title": "TUN yordamchisi o‘rnatilsinmi?",
       "text": "Barcha ilovalar trafigi Karvon orqali o‘tishi uchun kichik yordamchi dastur administrator huquqi bilan ishlashi kerak. U bir marta o‘rnatiladi, istalgan vaqtda Sozlamalarda o‘chirish mumkin."

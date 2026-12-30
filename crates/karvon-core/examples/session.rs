@@ -1,11 +1,11 @@
-//! The app without its window, for `scripts/proofs/tun-app-linux.sh`.
+//! The app without its window, for `scripts/proofs/tun-app-*.sh`.
 //!
 //! Reads one command a line and answers each with one line: `ok`, `error <code>: <reason>`, or
 //! what was asked for. Arguments: the folder of the programs, the folder of the plugins, and the
 //! folder for the data.
 #![expect(clippy::print_stdout, reason = "this is how it answers")]
 
-use std::{io, path::PathBuf};
+use std::{env::consts::EXE_SUFFIX, io, path::PathBuf};
 
 use karvon_core::{
     session::{Folders, Problem, Session, SessionError},
@@ -18,8 +18,8 @@ async fn main() -> Result<(), SessionError> {
     let mut folder = || args.next().ok_or(io::Error::other("a folder is missing"));
     let programs = folder()?;
     let folders = Folders {
-        engine: programs.join("karvon-proxy"),
-        helper: programs.join("karvon-service"),
+        engine: programs.join(format!("karvon-proxy{EXE_SUFFIX}")),
+        helper: programs.join(format!("karvon-service{EXE_SUFFIX}")),
         plugins: folder()?,
         data: folder()?,
     };
