@@ -3,30 +3,30 @@
 //! The app itself has no more rights than its user. It connects to this service, which checks who
 //! is asking and what the engine is asked to do.
 
-// TODO(task T-001): TUN works on Linux only
-//   What:      the helper has no way to install itself, listen and set DNS on macOS and Windows.
-//   Why:       there, only programs that follow the system proxy go through Karvon.
-//   Done when: TUN can be turned on in the app on macOS and Windows, and the network works after
-//              the engine, the helper or the app is killed.
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
+// TODO(task T-001): TUN does not work on Windows
+//   What:      the helper has no way to install itself, listen and set DNS there.
+//   Why:       only programs that follow the system proxy go through Karvon.
+//   Done when: TUN can be turned on in the app on Windows, and the network works after the engine,
+//              the helper or the app is killed.
+#[cfg(unix)]
 mod network;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod server;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod setup;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod tun;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
 mod vet;
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn main() -> anyhow::Result<()> {
-    linux::main()
+    unix::main()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(unix))]
 fn main() -> anyhow::Result<()> {
     anyhow::bail!("the helper does not support this system yet")
 }

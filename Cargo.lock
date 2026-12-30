@@ -2008,6 +2008,7 @@ dependencies = [
  "karvon-protocol",
  "rustix",
  "serde_json",
+ "system-configuration",
  "thiserror 2.0.27",
  "tokio",
 ]

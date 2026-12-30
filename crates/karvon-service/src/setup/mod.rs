@@ -1,5 +1,10 @@
 //! Installs the helper, which needs an administrator once, and removes it again.
 
+#[cfg(target_os = "macos")]
+mod launchd;
+#[cfg(target_os = "linux")]
+mod systemd;
+
 use std::{
     fs, io,
     os::unix::fs::PermissionsExt as _,
@@ -9,18 +14,28 @@ use std::{
 
 use anyhow::{Context as _, bail, ensure};
 
+#[cfg(target_os = "macos")]
+use launchd as service;
+#[cfg(target_os = "linux")]
+use systemd as service;
+
 /// The helper's own copies of its programs. Only an administrator can change them, unlike those of
 /// an app in someone's home folder.
-const PROGRAMS: &str = "/usr/local/libexec/karvon";
+const PROGRAMS: &str = if cfg!(target_os = "macos") {
+    "/Library/PrivilegedHelperTools/karvon"
+} else {
+    "/usr/local/libexec/karvon"
+};
 const HELPER: &str = "karvon-service";
 const ENGINE: &str = "karvon-proxy";
 const PLUGINS: &str = "plugins";
 
-const UNIT: &str = "karvon.service";
-const UNIT_FILE: &str = "/etc/systemd/system/karvon.service";
-
 /// The engine's folder, which holds passwords.
-pub(crate) const STATE: &str = "/var/lib/karvon";
+pub(crate) const STATE: &str = if cfg!(target_os = "macos") {
+    "/Library/Application Support/Karvon"
+} else {
+    "/var/lib/karvon"
+};
 
 pub(crate) fn engine() -> PathBuf {
     Path::new(PROGRAMS).join(ENGINE)
@@ -33,34 +48,24 @@ pub(crate) fn plugins() -> PathBuf {
 /// Installs the helper for the user `owner`, or replaces the one that is there. The engine is
 /// taken from the folder of this program.
 pub(crate) fn install(owner: u32, plugins: &Path) -> anyhow::Result<()> {
-    ensure!(
-        Path::new("/run/systemd/system").is_dir(),
-        "this system does not use systemd, which the helper needs"
-    );
+    service::check()?;
     ensure!(owner != 0, "the helper is for a user, not for root");
     let this = std::env::current_exe().context("finding this program")?;
     let folder = this.parent().context("finding this program's folder")?;
-    if Path::new(UNIT_FILE).exists() {
-        systemctl(&["stop", UNIT])?;
-    }
+    service::stop()?;
     // TODO(debt T-018): the helper trusts the files next to the app
     //   What:      it copies the engine and the plugins without checking that they are ours.
     //   Why:       a harmful program could change an app in the user's own folder, such as an
     //              AppImage, and wait until the user allows the next installation.
     //   Done when: only files with the hashes of the same release are installed.
     copy_programs(&this, &folder.join(ENGINE), plugins).context("copying the programs")?;
-    write_unit(owner).context("describing the service to systemd")?;
-    systemctl(&["daemon-reload"])?;
-    systemctl(&["enable", "--now", UNIT])
+    private_folder(Path::new(STATE)).context("creating the engine's folder")?;
+    service::start(owner)
 }
 
 /// Removes the helper and everything it saved.
 pub(crate) fn uninstall() -> anyhow::Result<()> {
-    if Path::new(UNIT_FILE).exists() {
-        systemctl(&["disable", "--now", UNIT])?;
-        fs::remove_file(UNIT_FILE)?;
-        systemctl(&["daemon-reload"])?;
-    }
+    service::remove()?;
     for folder in [PROGRAMS, STATE] {
         match fs::remove_dir_all(folder) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
@@ -101,67 +106,35 @@ fn copy_programs(helper: &Path, engine: &Path, plugins: &Path) -> io::Result<()>
     Ok(())
 }
 
-/// Copies a program in a way that works while the old one runs.
+/// Copies a program in a way that works while the old one runs. Only the content is copied: macOS
+/// would also copy the mark of a download, and then refuse to run it in the background.
 fn copy(from: &Path, to: &Path, mode: u32) -> io::Result<()> {
     let new = to.with_extension("new");
-    fs::copy(from, &new)?;
+    io::copy(&mut fs::File::open(from)?, &mut fs::File::create(&new)?)?;
     fs::set_permissions(&new, fs::Permissions::from_mode(mode))?;
     fs::rename(new, to)
 }
 
-fn write_unit(owner: u32) -> io::Result<()> {
-    fs::write(UNIT_FILE, unit(owner))?;
-    fs::set_permissions(UNIT_FILE, fs::Permissions::from_mode(0o644))
+fn private_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
 }
 
-/// The service, with no more rights than TUN needs: the network, and the names of programs for
-/// rules about them.
-fn unit(owner: u32) -> String {
-    format!(
-        "[Unit]
-Description=Karvon network helper
-Documentation=https://karvon.osoncode.uz/
-After=network.target
-
-[Service]
-ExecStart={PROGRAMS}/{HELPER} run --owner {owner}
-Restart=on-failure
-RuntimeDirectory=karvon
-StateDirectory=karvon
-StateDirectoryMode=0700
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
-DevicePolicy=closed
-DeviceAllow=/dev/net/tun rw
-LockPersonality=yes
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectClock=yes
-ProtectControlGroups=yes
-ProtectHome=yes
-ProtectHostname=yes
-ProtectKernelLogs=yes
-ProtectKernelModules=yes
-ProtectSystem=strict
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-RestrictNamespaces=yes
-RestrictRealtime=yes
-RestrictSUIDSGID=yes
-SystemCallArchitectures=native
-
-[Install]
-WantedBy=multi-user.target
-"
-    )
+/// Writes the description of the service, which only an administrator can change.
+fn describe(file: &str, text: &str) -> io::Result<()> {
+    fs::write(file, text)?;
+    fs::set_permissions(file, fs::Permissions::from_mode(0o644))
 }
 
-fn systemctl(args: &[&str]) -> anyhow::Result<()> {
-    let output = Command::new("systemctl")
+/// Runs a program of the system that manages services.
+fn manage(program: &str, args: &[&str]) -> anyhow::Result<()> {
+    let output = Command::new(program)
         .args(args)
         .output()
-        .context("running systemctl")?;
+        .with_context(|| format!("running {program}"))?;
     if !output.status.success() {
         let complaint = String::from_utf8_lossy(&output.stderr);
-        bail!("systemctl {args:?} failed: {}", complaint.trim());
+        bail!("{program} {args:?} failed: {}", complaint.trim());
     }
     Ok(())
 }

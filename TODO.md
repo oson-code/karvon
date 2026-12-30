@@ -4,16 +4,16 @@ Open work, unverified checks, known limitations, bugs and assumptions of this pr
 matches a `TODO(<kind> ID)` block in the code unless its **Where** is `none`. Closed items are
 deleted; git keeps their history. Managed per the `project-todos` skill.
 
-**Next IDs:** A-001, T-020
+**Next IDs:** A-001, T-022
 
 ## Open
 
-### T-001 — TUN works on Linux only
+### T-001 — TUN does not work on Windows
 - **Kind:** task
 - **Where:** `crates/karvon-service/src/main.rs` (`main`)
-- **What:** the helper has no way to install itself, listen and set DNS on macOS and Windows.
-- **Why:** there, only programs that follow the system proxy go through Karvon.
-- **Done when:** TUN can be turned on in the app on macOS and Windows, and the network works after the engine, the helper or the app is killed.
+- **What:** the helper has no way to install itself, listen and set DNS there.
+- **Why:** only programs that follow the system proxy go through Karvon.
+- **Done when:** TUN can be turned on in the app on Windows, and the network works after the engine, the helper or the app is killed.
 - **Raised:** 2026-12-29
 
 ### T-002 — our engine changes are not offered to clash-rs
@@ -90,7 +90,7 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 
 ### T-018 — the helper trusts the files next to the app
 - **Kind:** debt
-- **Where:** `crates/karvon-service/src/setup.rs` (`install`)
+- **Where:** `crates/karvon-service/src/setup/mod.rs` (`install`)
 - **What:** it copies the engine and the plugins without checking that they are ours.
 - **Why:** a harmful program could change an app in the user's own folder, such as an AppImage, and wait until the user allows the next installation.
 - **Done when:** only files with the hashes of the same release are installed.
@@ -98,8 +98,25 @@ deleted; git keeps their history. Managed per the `project-todos` skill.
 
 ### T-019 — the helper was never installed on a computer with SELinux
 - **Kind:** verify
-- **Where:** `crates/karvon-service/src/setup.rs` (`copy_programs`)
+- **Where:** `crates/karvon-service/src/setup/mod.rs` (`copy_programs`)
 - **What:** it was tested on Debian only; the labels for Fedora were never tried.
 - **Why:** SELinux may keep the service from starting, so that TUN cannot be turned on.
 - **Done when:** TUN was turned on in the app on Fedora with SELinux enforcing.
+- **Raised:** 2026-12-29
+
+### T-020 — macOS has no IPv6 while TUN is on
+- **Kind:** debt
+- **Where:** `crates/karvon-service/src/network/macos.rs` (`EngineDns::set`)
+- **What:** the engine cannot send its own IPv6 traffic around TUN if the router has a local address, which is usual, so the helper blocks IPv6 instead.
+- **Why:** servers that only have an IPv6 address cannot be reached.
+- **Done when:** a page loads over IPv6 with TUN on a Mac, directly and through a server.
+- **Raised:** 2026-12-29
+
+### T-021 — nobody has installed the helper on a Mac from the app
+- **Kind:** verify
+- **Where:** none — needs a person with a Mac, because GitHub's machines cannot type a password
+- **What:** the password question comes from `osascript` and was never shown; `scripts/proofs/tun-app-macos.sh` installs the helper with `sudo` instead.
+- **Why:** if the question fails, TUN cannot be turned on in the app at all.
+- **Done when:** TUN was turned on and off in the app on a Mac, and the helper was deleted in Settings.
+- **Who:** the project owner, who has a Mac.
 - **Raised:** 2026-12-29

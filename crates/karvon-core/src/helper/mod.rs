@@ -52,7 +52,7 @@ pub struct Helper {
 
 impl Helper {
     /// Whether this system has TUN at all.
-    pub const IS_SUPPORTED: bool = cfg!(target_os = "linux");
+    pub const IS_SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
 
     /// Checks that the helper is there and can be used.
     ///

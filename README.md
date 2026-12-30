@@ -8,7 +8,7 @@ Website: <https://karvon.osoncode.uz/>
 
 > Early test version: subscriptions, choosing servers and the system proxy work. They pass automatic
 > tests on all three systems, but nobody has used the Windows app by hand yet. TUN is not in 0.1.0;
-> the source has it for Linux.
+> the source has it for Linux and macOS.
 > Open work is listed in [TODO.md](TODO.md).
 
 ## Build on a Mac
@@ -49,14 +49,17 @@ scripts/dev.sh npx tauri build --debug --no-bundle
 target/debug/karvon                           # needs WebKitGTK 4.1 on your system
 ```
 
-## TUN on Linux
+## TUN on Linux and macOS
 
 TUN needs administrator rights, and the app has none. The first time you turn TUN on, the app asks
-before it installs a helper, a systemd service in `/usr/local/libexec/karvon`. It only obeys the user
-who installed it, and runs the engine only while the app is connected; if the app ends or crashes, the
-network goes back to normal. Settings has a button that deletes it, and so does removing the package.
+before it installs a helper, a small system service. It only obeys the user who installed it, and
+runs the engine only while the app is connected; if the app ends or crashes, the network goes back to
+normal. Settings has a button that deletes it. On Linux, removing the package deletes it too.
 
-It needs systemd, and `pkexec` or `run0` to ask for the password.
+| System | Where the helper is | What it needs |
+|---|---|---|
+| Linux | `/usr/local/libexec/karvon` | systemd, and `pkexec` or `run0` to ask for the password |
+| macOS | `/Library/PrivilegedHelperTools/karvon` | Nothing. Delete it in Settings before you delete the app |
 
 ## Packages
 
@@ -79,6 +82,7 @@ scripts/proofs/tun-linux.sh                   # the engine's TUN, in a container
 scripts/dev.sh cargo build -p karvon-service -p karvon-core --bins --example session
 docker build -t karvon-tun-test docker/tun-test
 scripts/proofs/tun-app-linux.sh               # TUN as the app uses it: helper, DNS, another VPN, crashes
+                                              # tun-app-macos.sh does the same on GitHub's Macs
 docker build -t karvon-desktop-test docker/desktop-test
 scripts/proofs/desktop-linux.sh               # the debug app, used like a person would; screenshots in .cache/desktop
 ```

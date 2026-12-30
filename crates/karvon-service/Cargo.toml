@@ -20,3 +20,6 @@ tokio = { workspace = true, features = ["macros", "net", "process", "rt", "signa
 
 [target."cfg(unix)".dependencies]
 rustix = { version = "1", features = ["process"] }
+
+[target."cfg(target_os = \"macos\")".dependencies]
+system-configuration = "0.7.0"

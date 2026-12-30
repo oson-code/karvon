@@ -1,4 +1,28 @@
+#[cfg(unix)]
+use std::time::Duration;
+
+#[cfg(unix)]
+use tokio::time;
+
 use super::{Helper, HelperError};
+
+/// How long the new service may take to listen.
+#[cfg(unix)]
+const START_LIMIT: Duration = Duration::from_secs(10);
+
+/// Waits until the helper that was just installed answers.
+#[cfg(unix)]
+async fn wait_until_ready(helper: &Helper) -> Result<(), HelperError> {
+    let answers = async {
+        while helper.check().await.is_err() {
+            time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    match time::timeout(START_LIMIT, answers).await {
+        Ok(()) => Ok(()),
+        Err(_) => helper.check().await,
+    }
+}
 
 impl Helper {
     /// Installs the helper, or updates it. The system asks for an administrator's password.
@@ -27,12 +51,11 @@ mod system {
         fs, io,
         path::Path,
         process::{Output, Stdio},
-        time::Duration,
     };
 
-    use tokio::{process::Command, time};
+    use tokio::process::Command;
 
-    use super::{Helper, HelperError};
+    use super::{Helper, HelperError, wait_until_ready};
 
     /// Programs that ask for an administrator's password, in the order to try them. Newer systems
     /// may only have the second one.
@@ -40,9 +63,6 @@ mod system {
 
     /// `pkexec` ends with this if the user closes the question.
     const DISMISSED: i32 = 126;
-
-    /// How long the new service may take to listen.
-    const START_LIMIT: Duration = Duration::from_secs(10);
 
     pub(super) async fn install(helper: &Helper) -> Result<(), HelperError> {
         let owner = rustix::process::getuid().as_raw().to_string();
@@ -57,15 +77,7 @@ mod system {
         let args = ["install", "--owner", &owner, "--plugins"].map(OsStr::new);
         let args = [&args[..], &[helper.plugins.as_os_str()]].concat();
         ask(&helper.program, &args).await?;
-        let listens = async {
-            while helper.check().await.is_err() {
-                time::sleep(Duration::from_millis(50)).await;
-            }
-        };
-        match time::timeout(START_LIMIT, listens).await {
-            Ok(()) => Ok(()),
-            Err(_) => helper.check().await,
-        }
+        wait_until_ready(helper).await
     }
 
     pub(super) async fn uninstall(helper: &Helper) -> Result<(), HelperError> {
@@ -154,7 +166,59 @@ mod system {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+mod system {
+    use std::{ffi::OsStr, process::Stdio};
+
+    use tokio::process::Command;
+
+    use super::{Helper, HelperError, wait_until_ready};
+
+    /// Shows macOS's own question for a password, then runs what follows as an administrator.
+    const ASK: &str = r#"on run arguments
+    set command to ""
+    repeat with argument in arguments
+        set command to command & quoted form of argument & " "
+    end repeat
+    do shell script command with prompt "Karvon needs this for TUN." with administrator privileges
+end run"#;
+
+    /// What macOS says if the user closes the question.
+    const DISMISSED: &str = "(-128)";
+
+    pub(super) async fn install(helper: &Helper) -> Result<(), HelperError> {
+        let owner = rustix::process::getuid().as_raw().to_string();
+        let args = ["install", "--owner", &owner, "--plugins"].map(OsStr::new);
+        let args = [&args[..], &[helper.plugins.as_os_str()]].concat();
+        ask(helper, &args).await?;
+        wait_until_ready(helper).await
+    }
+
+    pub(super) async fn uninstall(helper: &Helper) -> Result<(), HelperError> {
+        ask(helper, &[OsStr::new("uninstall")]).await
+    }
+
+    /// Runs the helper's program as an administrator, if the user agrees.
+    async fn ask(helper: &Helper, args: &[&OsStr]) -> Result<(), HelperError> {
+        let output = Command::new("/usr/bin/osascript")
+            .args(["-e", ASK])
+            .arg(&helper.program)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .await?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let complaint = String::from_utf8_lossy(&output.stderr);
+        if complaint.contains(DISMISSED) {
+            return Err(HelperError::NotAllowed);
+        }
+        Err(HelperError::Setup(complaint.trim().to_owned()))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod system {
     use super::{Helper, HelperError};
 

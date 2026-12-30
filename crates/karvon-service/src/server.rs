@@ -11,7 +11,10 @@ use tokio::{
     time,
 };
 
-use crate::{network, vet};
+use crate::{
+    network::{self, EngineDns},
+    vet,
+};
 
 /// How long a client may take to say what it wants.
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
@@ -112,7 +115,8 @@ impl Server {
             }
         };
         let last = match started {
-            Ok(engine) => self.keep(engine, &mut stream).await,
+            // The system asks the engine for names until it is gone.
+            Ok((engine, _dns)) => self.keep(engine, &mut stream).await,
             Err(error) => {
                 let (failure, detail) = explain(&error);
                 Event::Failed { failure, detail }
@@ -122,13 +126,19 @@ impl Server {
         write(&mut stream, &last).await
     }
 
-    async fn start(&self, config: &str, port: u16) -> Result<RunningEngine, StartError> {
+    async fn start(
+        &self,
+        config: &str,
+        port: u16,
+    ) -> Result<(RunningEngine, EngineDns), StartError> {
         let engine = self.sidecar.start(config, port).await?;
-        if let Err(error) = network::use_engine_dns().await {
-            engine.stop().await?;
-            return Err(error.into());
+        match EngineDns::set().await {
+            Ok(dns) => Ok((engine, dns)),
+            Err(error) => {
+                engine.stop().await?;
+                Err(error.into())
+            }
         }
-        Ok(engine)
     }
 
     /// Waits until the engine ends or is not wanted any more, and says which it was.

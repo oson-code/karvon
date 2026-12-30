@@ -40,8 +40,9 @@ pub(crate) fn has_ipv6() -> bool {
     })
 }
 
-/// Whether the card can have an IPv6 address.
+/// Whether the card can have an IPv6 address. On macOS, the engine's own IPv6 traffic would come
+/// back to the card.
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn has_ipv6() -> bool {
-    true
+    !cfg!(target_os = "macos")
 }
